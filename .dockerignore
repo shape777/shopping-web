@@ -1,0 +1,9 @@
+.git
+.gitignore
+.freemilk
+.claude
+.codex
+.DS_Store
+Dockerfile
+.dockerignore
+README.md

@@ -14,6 +14,22 @@ python3 -m http.server 8000
 
 и открыть http://localhost:8000.
 
+## Docker
+
+Образ раздаёт те же файлы через nginx, порт берётся из `PORT` (по умолчанию 8080):
+
+```sh
+docker build -t shopping-web .
+docker run --rm -p 8080:8080 shopping-web
+```
+
+и открыть http://localhost:8080. Готовый образ с Docker Hub (linux/amd64,
+linux/arm64, linux/arm/v7):
+
+```sh
+docker run --rm -p 8080:8080 shape777/shopping-web:latest
+```
+
 ## Файлы
 
 - `index.html` — страница: каркас, стили и три скрипта.
