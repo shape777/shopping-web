@@ -8,6 +8,7 @@
   var MAX_SNAPSHOTS = 5;
 
   var data = emptyState();
+  var listeners = [];
 
   function emptyState() {
     return {
@@ -34,12 +35,20 @@
     return JSON.parse(JSON.stringify(value));
   }
 
-  function save() {
+  function save(options) {
     try {
       global.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
     } catch (error) {
       console.warn('Не удалось сохранить данные', error);
     }
+    if (options && options.quiet) return;
+    listeners.forEach(function (listener) {
+      try {
+        listener();
+      } catch (error) {
+        console.warn('Не удалось сообщить об изменении', error);
+      }
+    });
   }
 
   // ---------- загрузка и приведение к модели ----------
@@ -892,6 +901,26 @@
       .sort(function (a, b) { return a.date < b.date ? -1 : 1; });
   }
 
+  // ---------- синхронизация ----------
+
+  /** The whole list as plain JSON, for the server. */
+  function documentCopy() {
+    return copy(data);
+  }
+
+  /** Replaces everything with a list from the server, without reporting the change. */
+  function adopt(source) {
+    data = normalize(source);
+    save({ quiet: true });
+    takeSnapshot();
+    return data;
+  }
+
+  /** Calls the handler after every change, so the server can be given it. */
+  function onChange(handler) {
+    if (typeof handler === 'function') listeners.push(handler);
+  }
+
   // ---------- уведомления ----------
 
   function markNotified(tripId, key) {
@@ -1355,6 +1384,9 @@
     snapshots: snapshots,
     restoreSnapshot: restoreSnapshot,
     takeSnapshot: takeSnapshot,
+    document: documentCopy,
+    adopt: adopt,
+    onChange: onChange,
     wipe: wipe,
     resetDemo: resetDemo
   };

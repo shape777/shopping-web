@@ -950,6 +950,58 @@
       '</div>';
   }
 
+  // ---------- синхронизация ----------
+
+  function syncScreen() {
+    var sync = global.ShoppingSync;
+    var info = sync.describe();
+    var grouped = String(sync.code()).replace(/(.{5})/g, '$1 ').trim();
+
+    var state = '<div class="section-title"><span>Список в базе</span></div><div class="card">' +
+      '<div class="row' + (info.tone === 'ok' ? '' : ' row--accent') + '">' +
+      '<span class="row__main">' +
+      '<span class="row__title">Состояние</span>' +
+      '<span class="row__sub">' + esc(info.text) + '</span>' +
+      '</span><span class="row__value">' + esc(info.title) + '</span></div>' +
+      '<div class="row row--separated"><span class="row__main">' +
+      '<span class="row__title">Код списка</span>' +
+      '<span class="row__sub mono">' + esc(grouped) + '</span>' +
+      '</span>' + iconButton('sync-copy', 'copy', 'Скопировать код') + '</div>' +
+      '</div>';
+
+    var problem = sync.hasConflict()
+      ? '<div class="section-title"><span>Нужно выбрать</span></div><div class="card card--pad">' +
+        '<p class="sheet__lead">В базе другая версия: список изменили на другом устройстве.</p>' +
+        '<div class="inline-actions">' +
+        textButton('Взять из базы', 'sync-take-remote', {}, { strong: true }) +
+        textButton('Оставить мои', 'sync-keep-mine', {}, { danger: true }) +
+        '</div></div>'
+      : '';
+
+    var actions = '<div class="section-title"><span>Действия</span></div><div class="card">' +
+      navRow({ action: 'sync-now', title: 'Синхронизировать сейчас', icon: 'reset' }) +
+      navRow({
+        action: 'sync-join', title: 'Присоединиться по коду', icon: 'download',
+        sub: 'Взять список с другого устройства', separated: true
+      }) +
+      navRow({
+        action: 'sync-new-list', title: 'Новый список', icon: 'plusCircle',
+        sub: 'Оставить этот в базе и начать другой', separated: true
+      }) +
+      '</div>';
+
+    return '<div class="screen">' +
+      topbar({ back: true, title: 'Синхронизация', subtitle: 'Список в базе' }) +
+      '<div class="content">' +
+      '<p class="sheet__lead">Список покупок хранится в PostgreSQL, а в браузере остаются ' +
+      'код списка и копия для просмотра без сети.</p>' +
+      state + problem + actions +
+      '<p class="sheet__foot">Код — это и есть доступ: кто знает код, читает и меняет список. ' +
+      'Пять автоматических копий по-прежнему лежат в браузере. Если открыть index.html с диска или ' +
+      'сервер останется без базы, приложение работает только в этом браузере.</p>' +
+      '</div></div>';
+  }
+
   // ---------- ещё ----------
 
   function moreScreen() {
@@ -960,6 +1012,7 @@
       { action: 'open-notes', title: 'Заметки', icon: 'note' },
       { action: 'open-reminders', title: 'Напоминания', icon: 'bell' },
       { action: 'open-stats', title: 'Статистика', icon: 'chart' },
+      { action: 'open-sync', title: 'Синхронизация', icon: 'reset' },
       { action: 'open-backup', title: 'Резервная копия', icon: 'drive' }
     ];
 
@@ -969,7 +1022,7 @@
         separated: index > 0, chevron: true
       });
     }).join('') + '</div>' +
-      '<p class="sheet__foot">Резервная копия, копии и списки</p>';
+      '<p class="sheet__foot">Синхронизация, резервная копия, копии и списки</p>';
 
     return '<div class="screen">' +
       topbar({ back: true, title: 'Ещё' }) +
@@ -1018,6 +1071,7 @@
     notesScreen: notesScreen,
     remindersScreen: remindersScreen,
     statisticsScreen: statisticsScreen,
+    syncScreen: syncScreen,
     backupScreen: backupScreen,
     backupsScreen: backupsScreen,
     moreScreen: moreScreen

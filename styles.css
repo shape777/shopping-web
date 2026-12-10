@@ -819,6 +819,59 @@ dialog.sheet::backdrop {
   color: #fff;
 }
 
+/* ---------- состояние синхронизации ---------- */
+
+.statusbar {
+  position: fixed;
+  left: 50%;
+  bottom: calc(72px + env(safe-area-inset-bottom));
+  z-index: 26;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100vw - 32px);
+  min-height: 48px;
+  padding: 8px 16px;
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14);
+  text-align: left;
+  color: var(--text);
+}
+
+.statusbar svg {
+  flex-shrink: 0;
+  color: var(--orange);
+}
+
+.statusbar__main {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.statusbar__text {
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.statusbar__sub {
+  font-size: 13px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+body.has-status .pill {
+  bottom: calc(132px + env(safe-area-inset-bottom));
+}
+
+body.has-status .toast {
+  bottom: calc(196px + env(safe-area-inset-bottom));
+}
+
 /* ---------- уведомление ---------- */
 
 .toast {
@@ -842,6 +895,13 @@ dialog.sheet::backdrop {
 
 .muted {
   color: var(--text-2);
+}
+
+.mono {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 15px;
+  letter-spacing: 0.02em;
+  overflow-wrap: anywhere;
 }
 
 .nowrap {

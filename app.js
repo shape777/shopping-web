@@ -46,6 +46,8 @@
         return '#/templates';
       case 'backups':
         return '#/backup';
+      case 'sync':
+        return '#/more';
       default:
         return '#/trips';
     }
@@ -94,6 +96,9 @@
         if (route[2] === 'add') html = UI.addProductsScreen(UI.local, route[1]);
         else if (route[2] === 'summary') html = UI.summaryScreen(route[1]);
         else html = UI.tripScreen(UI.local, route[1]);
+        break;
+      case 'sync':
+        html = UI.syncScreen();
         break;
       case 'catalog':
         html = UI.catalogScreen(UI.local);
@@ -262,19 +267,22 @@
       '<div class="sheet__menu">' +
       '<button class="menu-action' + (options.danger ? ' menu-action--danger' : '') + '" data-confirm="yes">' +
       UI.esc(options.confirmLabel || 'OK') + '</button>' +
-      '<button class="menu-action menu-action--quiet" data-confirm="no">Отмена</button>' +
+      (options.altLabel
+        ? '<button class="menu-action" data-confirm="alt">' + UI.esc(options.altLabel) + '</button>'
+        : '<button class="menu-action menu-action--quiet" data-confirm="no">Отмена</button>') +
       '</div></div>'
     );
 
     dialog.addEventListener('click', function (event) {
       var button = event.target.closest('[data-confirm]');
       if (!button) return;
-      if (button.getAttribute('data-confirm') !== 'yes') {
-        closeSheet();
-        return;
-      }
+      var answer = button.getAttribute('data-confirm');
       closeSheet();
-      if (options.onConfirm) options.onConfirm();
+      if (answer === 'yes') {
+        if (options.onConfirm) options.onConfirm();
+      } else if (answer === 'alt') {
+        if (options.onAlt) options.onAlt();
+      }
     });
     return dialog;
   }
@@ -653,6 +661,21 @@
     area.remove();
   }
 
+  function copyText(text, message) {
+    var done = function () {
+      toast(message || 'Скопировано');
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done).catch(function () {
+        fallbackCopy(text);
+        done();
+      });
+    } else {
+      fallbackCopy(text);
+      done();
+    }
+  }
+
   function copyTrip(trip) {
     var text = D.tripPlainText(trip.id);
     var done = function () {
@@ -668,6 +691,37 @@
       fallbackCopy(text);
       done();
     }
+  }
+
+  // ---------- формы синхронизации ----------
+
+  function joinSyncForm() {
+    openForm({
+      title: 'Присоединиться по коду',
+      submitLabel: 'Присоединиться',
+      fields: [{ name: 'code', type: 'text', value: '', placeholder: 'Код списка с другого устройства' }],
+      footer: 'Код виден на экране «Синхронизация» на другом устройстве. Свой список заменится списком из базы.',
+      onSubmit: function (values) {
+        var code = values.code.trim();
+        if (!code) return false;
+        global.ShoppingSync.join(code).then(function (result) {
+          if (result.ok) {
+            toast('Список загружен из базы');
+            go('#/trips');
+            render();
+          } else if (result.reason === 'missing') {
+            toast('Списка с таким кодом нет в базе');
+          } else if (result.reason === 'nodb') {
+            toast('Сервер без базы');
+          } else if (result.reason === 'format') {
+            toast('Код — это буквы и цифры');
+          } else {
+            toast('Нет связи с сервером');
+          }
+        });
+        return true;
+      }
+    });
   }
 
   // ---------- уведомления ----------
@@ -1494,6 +1548,48 @@
           toast('Данные удалены');
         }
       });
+    },
+
+    'open-sync': function () {
+      go('#/sync');
+    },
+
+    'sync-now': function () {
+      global.ShoppingSync.now();
+      toast('Синхронизация запущена');
+    },
+
+    'sync-copy': function () {
+      copyText(global.ShoppingSync.code(), 'Код скопирован');
+    },
+
+    'sync-join': function () {
+      joinSyncForm();
+    },
+
+    'sync-new-list': function () {
+      openConfirm({
+        title: 'Новый список?',
+        message: 'Браузер получит новый код, а этот список останется в базе под старым кодом.',
+        confirmLabel: 'Создать',
+        danger: true,
+        onConfirm: function () {
+          global.ShoppingSync.newList();
+          go('#/trips');
+          render();
+          toast('Новый список создан');
+        }
+      });
+    },
+
+    'sync-take-remote': function () {
+      global.ShoppingSync.takeRemote();
+      render();
+    },
+
+    'sync-keep-mine': function () {
+      global.ShoppingSync.keepMine();
+      render();
     }
   };
 
@@ -1562,5 +1658,5 @@
   checkReminders();
   setInterval(checkReminders, 60000);
 
-  global.ShoppingApp = { render: render, go: go, toast: toast };
+  global.ShoppingApp = { render: render, go: go, toast: toast, confirm: openConfirm };
 })(window);

@@ -1,5 +1,24 @@
 # Установка веб-версии Shopping: docker compose up -d, адрес http://localhost:8080
+# Список покупок лежит в PostgreSQL в сервисе db (том db-data), сервер — shopping-web.
 services:
+  db:
+    image: postgres:16-alpine
+    container_name: shopping-db
+    environment:
+      POSTGRES_DB: shopping
+      POSTGRES_USER: shopping
+      POSTGRES_PASSWORD: shopping
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5434:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shopping -d shopping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
   shopping-web:
     image: shape777/shopping-web:latest
     build: .
@@ -8,4 +27,11 @@ services:
       - "8080:8080"
     environment:
       PORT: "8080"
+      DATABASE_URL: postgres://shopping:shopping@db:5432/shopping
+    depends_on:
+      db:
+        condition: service_healthy
     restart: unless-stopped
+
+volumes:
+  db-data:
