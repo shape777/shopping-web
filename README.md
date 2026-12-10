@@ -16,15 +16,42 @@ python3 -m http.server 8000
 
 ## Docker
 
-Образ раздаёт те же файлы через nginx, порт берётся из `PORT` (по умолчанию 8080):
+Образ раздаёт те же файлы через nginx, порт берётся из `PORT` (по умолчанию 8080).
+
+### Установка через Docker Compose
+
+В папке лежит `compose.yaml`: он берёт готовый образ с Docker Hub и поднимает его
+на http://localhost:8080.
+
+```sh
+docker compose up -d
+```
+
+Открыть http://localhost:8080. Приложение работает в браузере и хранит данные
+в `localStorage`, поэтому перезапуск и обновление контейнера их не трогают.
+
+Дальше:
+
+```sh
+docker compose pull            # взять свежий образ
+docker compose up -d           # применить обновление
+docker compose up -d --build   # собрать образ из этих файлов вместо Docker Hub
+docker compose down            # остановить и убрать контейнер
+```
+
+Порт снаружи меняется в `compose.yaml` (`ports`), внутри контейнера — `PORT`.
+Версию можно закрепить: `image: shape777/shopping-web:1.0.0`. Порт 8080 занимает
+и `Run` этого проекта на этом Mac, поэтому если он запущен, укажите в `ports`
+другой порт, например `"8081:8080"`, и откройте http://localhost:8081.
+
+### Без compose
 
 ```sh
 docker build -t shopping-web .
 docker run --rm -p 8080:8080 shopping-web
 ```
 
-и открыть http://localhost:8080. Готовый образ с Docker Hub (linux/amd64,
-linux/arm64, linux/arm/v7):
+Готовый образ с Docker Hub (linux/amd64, linux/arm64, linux/arm/v7):
 
 ```sh
 docker run --rm -p 8080:8080 shape777/shopping-web:latest
@@ -37,6 +64,7 @@ docker run --rm -p 8080:8080 shape777/shopping-web:latest
 - `data.js` — модель данных, хранение, выборки и изменения, пример данных, резервные копии.
 - `ui.js` — разметка экранов.
 - `app.js` — переходы между экранами, окна и действия, уведомления.
+- `Dockerfile`, `nginx.conf`, `compose.yaml` — образ с nginx и его установка.
 
 ## Резервная копия
 

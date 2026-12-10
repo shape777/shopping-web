@@ -1,0 +1,11 @@
+# Установка веб-версии Shopping: docker compose up -d, адрес http://localhost:8080
+services:
+  shopping-web:
+    image: shape777/shopping-web:latest
+    build: .
+    container_name: shopping-web
+    ports:
+      - "8080:8080"
+    environment:
+      PORT: "8080"
+    restart: unless-stopped
