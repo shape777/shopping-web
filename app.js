@@ -64,8 +64,11 @@
       case 'stores':
       case 'store':
         return 'stores';
-      default:
+      case 'trips':
+      case 'trip':
         return 'trips';
+      default:
+        return 'more';
     }
   }
 
@@ -73,7 +76,8 @@
     var tabs = [
       { id: 'trips', hash: '#/trips', icon: 'cart', label: 'Походы' },
       { id: 'catalog', hash: '#/catalog', icon: 'catalog', label: 'Каталог' },
-      { id: 'stores', hash: '#/stores', icon: 'store', label: 'Магазины' }
+      { id: 'stores', hash: '#/stores', icon: 'store', label: 'Магазины' },
+      { id: 'more', hash: '#/more', icon: 'more', label: 'Ещё' }
     ];
     return '<nav class="tabbar" aria-label="Разделы"><div class="tabbar__inner">' +
       tabs.map(function (tab) {
@@ -183,6 +187,58 @@
       toastRoot.innerHTML = '';
     }, 1800);
   }
+
+  // ---------- тема ----------
+
+  var THEME_KEY = 'shopping-web.theme.v1';
+
+  var theme = {
+    choice: 'auto',
+
+    read: function () {
+      try {
+        var value = global.localStorage.getItem(THEME_KEY);
+        return value === 'light' || value === 'dark' ? value : 'auto';
+      } catch (error) {
+        return 'auto';
+      }
+    },
+
+    system: function () {
+      return global.matchMedia && global.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    },
+
+    current: function () {
+      return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+    },
+
+    apply: function () {
+      var dark = theme.choice === 'dark' || (theme.choice === 'auto' && theme.system() === 'dark');
+      document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+      var meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', dark ? '#14110e' : '#f1e9dc');
+    },
+
+    set: function (choice) {
+      theme.choice = choice === 'light' || choice === 'dark' ? choice : 'auto';
+      try {
+        global.localStorage.setItem(THEME_KEY, theme.choice);
+      } catch (error) {
+        console.warn('Не удалось сохранить тему', error);
+      }
+      theme.apply();
+      render({ keepScroll: true });
+    },
+
+    toggle: function () {
+      theme.set(theme.current() === 'dark' ? 'light' : 'dark');
+    }
+  };
+
+  global.ShoppingTheme = {
+    choice: function () { return theme.choice; },
+    current: theme.current
+  };
 
   // ---------- окна ----------
 
@@ -1554,6 +1610,41 @@
       go('#/sync');
     },
 
+    'theme-toggle': function () {
+      var wasDark = theme.current() === 'dark';
+      theme.toggle();
+      toast(wasDark ? 'Светлая тема' : 'Тёмная тема');
+    },
+
+    'theme-menu': function () {
+      openMenu({
+        title: 'Тема',
+        items: [
+          {
+            label: 'Как в системе', icon: theme.choice === 'auto' ? 'check' : 'auto',
+            action: function () {
+              closeSheet();
+              theme.set('auto');
+            }
+          },
+          {
+            label: 'Светлая', icon: theme.choice === 'light' ? 'check' : 'sun',
+            action: function () {
+              closeSheet();
+              theme.set('light');
+            }
+          },
+          {
+            label: 'Тёмная', icon: theme.choice === 'dark' ? 'check' : 'moon',
+            action: function () {
+              closeSheet();
+              theme.set('dark');
+            }
+          }
+        ]
+      });
+    },
+
     'sync-now': function () {
       global.ShoppingSync.now();
       toast('Синхронизация запущена');
@@ -1648,6 +1739,19 @@
   });
 
   // ---------- запуск ----------
+
+  theme.choice = theme.read();
+  theme.apply();
+  if (global.matchMedia) {
+    var systemTheme = global.matchMedia('(prefers-color-scheme: dark)');
+    var followSystem = function () {
+      if (theme.choice !== 'auto') return;
+      theme.apply();
+      render({ keepScroll: true });
+    };
+    if (systemTheme.addEventListener) systemTheme.addEventListener('change', followSystem);
+    else if (systemTheme.addListener) systemTheme.addListener(followSystem);
+  }
 
   if (!location.hash) {
     history.replaceState(null, '', '#/trips');

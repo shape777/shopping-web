@@ -43,7 +43,10 @@
     upload: '<path d="M12 15.6V4.6"/><path d="M7.6 9 12 4.6 16.4 9"/><path d="M5 19.4h14"/>',
     number: '<path d="M5 9.4h14M5 14.6h14M10.4 4.6 8.8 19.4M15.2 4.6l-1.6 14.8"/>',
     list: '<path d="M4.6 7h14.8M4.6 12h14.8M4.6 17h9.4"/>',
-    plusCircle: '<circle cx="12" cy="12" r="8.6"/><path d="M12 8.4v7.2M8.4 12h7.2"/>'
+    plusCircle: '<circle cx="12" cy="12" r="8.6"/><path d="M12 8.4v7.2M8.4 12h7.2"/>',
+    sun: '<circle cx="12" cy="12" r="4.4"/><path d="M12 3.2v2.2M12 18.6v2.2M3.2 12h2.2M18.6 12h2.2M6.1 6.1 7.7 7.7M16.3 16.3l1.6 1.6M17.9 6.1 16.3 7.7M7.7 16.3 6.1 17.9"/>',
+    moon: '<path d="M20.2 14.4a8.4 8.4 0 1 1-10.6-10.8 6.8 6.8 0 0 0 10.6 10.8z"/>',
+    auto: '<circle cx="12" cy="12" r="8.4"/><path d="M12 3.6a8.4 8.4 0 0 1 0 16.8z" fill="currentColor" stroke="none"/>'
   };
 
   function icon(name, size) {
@@ -1005,6 +1008,12 @@
   // ---------- ещё ----------
 
   function moreScreen() {
+    var theme = global.ShoppingTheme;
+    var choice = theme ? theme.choice() : 'auto';
+    var dark = theme ? theme.current() === 'dark' : false;
+    var themeIcons = { auto: 'auto', light: 'sun', dark: 'moon' };
+    var themeLabels = { auto: 'Как в системе', light: 'Светлая', dark: 'Тёмная' };
+
     var rows = [
       { action: 'open-templates', title: 'Шаблоны', icon: 'clipboard' },
       { action: 'open-archive', title: 'Архив', icon: 'archive' },
@@ -1013,19 +1022,29 @@
       { action: 'open-reminders', title: 'Напоминания', icon: 'bell' },
       { action: 'open-stats', title: 'Статистика', icon: 'chart' },
       { action: 'open-sync', title: 'Синхронизация', icon: 'reset' },
-      { action: 'open-backup', title: 'Резервная копия', icon: 'drive' }
+      { action: 'open-backup', title: 'Резервная копия', icon: 'drive' },
+      {
+        action: 'theme-menu', title: 'Тема', icon: themeIcons[choice],
+        value: themeLabels[choice]
+      }
     ];
 
     var body = '<div class="card">' + rows.map(function (row, index) {
       return navRow({
         action: row.action, title: row.title, icon: row.icon,
-        separated: index > 0, chevron: true
+        value: row.value, separated: index > 0, chevron: true
       });
     }).join('') + '</div>' +
       '<p class="sheet__foot">Синхронизация, резервная копия, копии и списки</p>';
 
     return '<div class="screen">' +
-      topbar({ back: true, title: 'Ещё' }) +
+      topbar({
+        back: true, title: 'Ещё',
+        actions: iconButton(
+          'theme-toggle', dark ? 'sun' : 'moon',
+          dark ? 'Светлая тема' : 'Тёмная тема'
+        )
+      }) +
       '<div class="content">' + body + '</div>' +
       '</div>';
   }
