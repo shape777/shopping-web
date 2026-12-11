@@ -308,8 +308,9 @@
   function itemRow(trip, item, readOnly, separated) {
     var quantity = D.quantityText(item);
     var movedTo = item.storeId ? D.storeById(item.storeId) : null;
-    var out = '<div class="row item-row' + (separated ? ' row--separated' : '') +
-      (item.isBought ? ' row--bought' : '') + '">' +
+    var current = D.effectiveStoreId(item);
+    var out = '<div class="swipe' + (separated ? ' swipe--separated' : '') + '">' +
+      '<div class="row item-row' + (item.isBought ? ' row--bought' : '') + '">' +
       '<button class="item-toggle" data-action="toggle-item" data-trip="' + esc(trip.id) + '" data-id="' +
       esc(item.id) + '" aria-pressed="' + (item.isBought ? 'true' : 'false') + '"' +
       (readOnly ? ' disabled' : '') + '>' +
@@ -323,6 +324,17 @@
       '</span></button>' +
       (readOnly ? '' : iconButton('item-menu', 'more', 'Действия с товаром', { trip: trip.id, id: item.id }, { muted: true })) +
       '</div>';
+    if (!readOnly && D.state.stores.length) {
+      // Полоска переноса открывается свайпом влево (мышью тоже); кнопка «…» остаётся запасным путём.
+      out += '<div class="swipe__panel" role="group" aria-label="Перенести в магазин">' +
+        '<div class="swipe__stores">' + D.storeList().map(function (store) {
+          var here = current === store.id;
+          return '<button class="swipe__store' + (here ? ' is-active' : '') + '" data-action="swipe-move"' +
+            ' data-trip="' + esc(trip.id) + '" data-id="' + esc(item.id) + '" data-store="' + esc(store.id) + '"' +
+            (here ? ' disabled' : '') + '>' + esc(store.name) + '</button>';
+        }).join('') + '</div></div>';
+    }
+    out += '</div>';
     return out;
   }
 

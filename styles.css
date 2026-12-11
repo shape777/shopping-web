@@ -544,10 +544,31 @@ a:focus-visible {
 }
 
 .subhead {
-  padding: 12px 16px 4px;
-  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 14px 16px 8px;
+  font-size: 14px;
   font-weight: 600;
-  color: var(--text-2);
+  letter-spacing: 0.01em;
+  color: var(--copper-ink);
+  border-top: 1px solid var(--sep);
+}
+
+/* Первая категория магазина не нуждается в линии над собой: её отделяет шапка магазина. */
+.subhead:first-child {
+  border-top: 0;
+}
+
+.subhead::before {
+  content: "";
+  width: 4px;
+  height: 14px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, var(--copper), var(--copper-deep));
+  box-shadow: var(--glow-copper);
+  flex-shrink: 0;
 }
 
 .subhead + .row {
@@ -595,6 +616,105 @@ a:focus-visible {
 
 .item-row .btn-icon {
   align-self: center;
+}
+
+/* Свайп строки товара: полоска магазинов лежит под строкой и открывается сдвигом влево. */
+.swipe {
+  position: relative;
+}
+
+.swipe--separated {
+  border-top: 0.5px solid var(--sep);
+}
+
+.swipe > .row {
+  position: relative;
+  z-index: 1;
+  transform: translateX(var(--swipe-x, 0));
+  transition: transform 0.22s ease;
+}
+
+.swipe--dragging > .row {
+  transition: none;
+}
+
+.swipe--dragging .swipe__panel {
+  transition: none;
+}
+
+/* Полоска стоит сразу справа от строки и сдвигается вместе с ней: при открытии они
+   смыкаются, перекрытия нет. Фона у полоски нет: кнопки магазинов лежат на карточке. */
+.swipe__panel {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 100%;
+  z-index: 0;
+  display: flex;
+  align-items: center;
+  width: var(--swipe-w, 240px);
+  min-width: 0;
+  padding: 0 8px 0 4px;
+  background: none;
+  transform: translateX(var(--swipe-x, 0));
+  visibility: hidden;
+}
+
+/* Полоска видна, только когда строка открыта или её тянут. */
+.swipe--open .swipe__panel,
+.swipe--dragging .swipe__panel {
+  visibility: visible;
+}
+
+.swipe__stores {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  /* Место под ореол и тень кнопок: прокрутка обрезает их по краю, поэтому отступы больше тени. */
+  padding: 16px 10px 32px;
+  margin: -16px -10px -32px;
+}
+
+.swipe__stores::-webkit-scrollbar {
+  display: none;
+}
+
+.swipe__store {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 8px 10px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  border: 1px solid var(--surface-border);
+  box-shadow: var(--surface-shadow-sm);
+  font-size: 14px;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.swipe__store:active {
+  transform: scale(0.97);
+}
+
+.swipe__store.is-active {
+  background: linear-gradient(135deg, var(--copper), var(--copper-deep));
+  border-color: rgba(255, 255, 255, 0.35);
+  color: #ffffff;
+  box-shadow: var(--glow-copper);
+}
+
+.swipe__store:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
+@media (hover: hover) {
+  .swipe__store:not(:disabled):hover {
+    box-shadow: var(--surface-shadow), 0 0 22px rgba(178, 106, 53, 0.14);
+  }
 }
 
 .reorder {
@@ -1076,6 +1196,51 @@ dialog.sheet::backdrop {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Блок выбора внутри окна действий: подпись и ряд кнопок. */
+.menu-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 16px 14px;
+  border-radius: var(--r-row);
+  background: var(--surface);
+  border: 1px solid var(--surface-border);
+  box-shadow: var(--surface-shadow-sm);
+}
+
+.menu-block__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 17px;
+}
+
+.menu-block__head svg {
+  color: var(--copper-ink);
+  flex-shrink: 0;
+}
+
+.menu-block__hint {
+  margin-left: auto;
+  font-size: 15px;
+  color: var(--text-2);
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu-block .choices {
+  padding: 0;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+}
+
+/* В блоке переноса подпись может занять две строки, а не обрезаться. */
+.menu-block .choice {
+  white-space: normal;
+  line-height: 1.2;
 }
 
 /* ---------- поля и переключатели ---------- */

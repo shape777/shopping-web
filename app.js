@@ -289,12 +289,27 @@
     return dialog;
   }
 
+  /**
+   * Окно действий. Обычный пункт: { label, icon, value, action }.
+   * Блок с кнопками выбора: { title, icon, hint, choices: [{ value, label, active, disabled }], onPick(value) }.
+   */
   function openMenu(options) {
     var items = (options.items || []).filter(Boolean);
     var dialog = mountSheet(
       '<div class="sheet__head"><h2>' + UI.esc(options.title || '') + '</h2></div>' +
       '<div class="sheet__body"><div class="sheet__menu">' +
       items.map(function (item, index) {
+        if (item.choices) {
+          return '<div class="menu-block">' +
+            '<div class="menu-block__head">' + (item.icon ? UI.icon(item.icon, 20) : '') +
+            '<span class="menu-label">' + UI.esc(item.title) + '</span>' +
+            (item.hint ? '<span class="menu-block__hint">' + UI.esc(item.hint) + '</span>' : '') + '</div>' +
+            '<div class="choices">' + item.choices.map(function (choice, choiceIndex) {
+              return '<button type="button" class="choice' + (choice.active ? ' is-active' : '') +
+                '" data-menu-choice="' + index + ':' + choiceIndex + '"' + (choice.disabled ? ' disabled' : '') +
+                ' aria-pressed="' + (choice.active ? 'true' : 'false') + '">' + UI.esc(choice.label) + '</button>';
+            }).join('') + '</div></div>';
+        }
         return '<button class="menu-action' + (item.danger ? ' menu-action--danger' : '') +
           '" data-menu="' + index + '"' + (item.disabled ? ' disabled' : '') + '>' +
           (item.icon ? UI.icon(item.icon, 20) : '') +
@@ -308,6 +323,14 @@
     );
 
     dialog.addEventListener('click', function (event) {
+      var choice = event.target.closest('[data-menu-choice]');
+      if (choice && !choice.disabled) {
+        var parts = choice.getAttribute('data-menu-choice').split(':');
+        var block = items[Number(parts[0])];
+        var picked = block && block.choices[Number(parts[1])];
+        if (picked && block.onPick) block.onPick(picked.value);
+        return;
+      }
       var button = event.target.closest('[data-menu]');
       if (!button) return;
       var index = button.getAttribute('data-menu');
@@ -822,25 +845,6 @@
     });
   }
 
-  function moveItemForm(trip, item) {
-    var stores = D.storeList();
-    openForm({
-      title: 'Перенести в магазин',
-      submitLabel: 'Перенести',
-      fields: [{
-        name: 'store', type: 'select', label: D.productName(item),
-        options: [{ value: '', label: 'Магазин по умолчанию' }].concat(stores.map(function (store) {
-          return { value: store.id, label: store.name };
-        })),
-        value: item.storeId || ''
-      }],
-      onSubmit: function (values) {
-        D.moveItemToStore(trip.id, item.id, values.store || null);
-        return true;
-      }
-    });
-  }
-
   // ---------- копирование ----------
 
   function fallbackCopy(text) {
@@ -1171,6 +1175,14 @@
       render({ keepScroll: true });
     },
 
+    'swipe-move': function (element) {
+      var storeId = element.dataset.store;
+      D.moveItemToStore(element.dataset.trip, element.dataset.id, storeId || null);
+      var store = D.storeById(storeId);
+      render({ keepScroll: true });
+      toast(store ? 'Перенесено в «' + store.name + '»' : 'Магазин по умолчанию');
+    },
+
     'item-menu': function (element) {
       var trip = D.tripById(element.dataset.trip);
       if (!trip) return;
@@ -1192,7 +1204,22 @@
             action: function () { quantityForm(trip, item); }
           },
           { label: 'Заметка', icon: 'note', value: item.note, action: function () { noteForm(trip, item); } },
-          { label: 'Перенести в магазин', icon: 'move', value: D.effectiveStoreName(item), action: function () { moveItemForm(trip, item); } },
+          {
+            title: 'Перенести в магазин', icon: 'move', hint: 'сейчас: ' + D.effectiveStoreName(item),
+            choices: [{ value: '', label: 'По умолчанию', active: !item.storeId, disabled: !item.storeId }]
+              .concat(D.storeList().map(function (store) {
+                return {
+                  value: store.id, label: store.name,
+                  active: item.storeId === store.id, disabled: item.storeId === store.id
+                };
+              })),
+            onPick: function (storeId) {
+              D.moveItemToStore(trip.id, item.id, storeId || null);
+              closeSheet();
+              render({ keepScroll: true });
+              toast(storeId ? 'Перенесено в «' + D.storeById(storeId).name + '»' : 'Магазин по умолчанию');
+            }
+          },
           {
             label: 'Выше', icon: 'up', action: function () {
               D.moveItem(trip.id, item.id, -1);
@@ -1885,6 +1912,98 @@
     checkReminders();
     createRepeats();
   });
+
+  // ---------- свайп строки товара: перенос в магазин ----------
+
+  // Свайп влево открывает полоску магазинов под строкой, вправо закрывает её.
+  // Вертикальная прокрутка и короткое нажатие жест не перехватывают.
+  var swipe = null;
+
+  function swipeRow(element) {
+    return element ? element.closest('.swipe') : null;
+  }
+
+  function setSwipeOpen(row, open) {
+    document.querySelectorAll('.swipe--open').forEach(function (other) {
+      if (other !== row || !open) {
+        other.classList.remove('swipe--open');
+        other.style.setProperty('--swipe-x', '0px');
+      }
+    });
+    if (!row || !open) return;
+    var panel = row.querySelector('.swipe__panel');
+    // Полоска — это видимая часть под строкой; строка уходит влево ровно на её ширину.
+    var width = panel ? Math.min(panel.scrollWidth, row.offsetWidth - 60) : 0;
+    panel.style.setProperty('--swipe-w', width + 'px');
+    row.style.setProperty('--swipe-x', -width + 'px');
+    row.classList.add('swipe--open');
+  }
+
+  document.addEventListener('pointerdown', function (event) {
+    if (event.button > 0) return;
+    var row = swipeRow(event.target);
+    if (!row || !row.querySelector('.swipe__panel')) {
+      // Нажатие мимо открытой строки закрывает полоску.
+      setSwipeOpen(null);
+      return;
+    }
+    swipe = { row: row, x: event.clientX, y: event.clientY, id: event.pointerId, dx: 0, locked: false, width: 0 };
+  });
+
+  document.addEventListener('pointermove', function (event) {
+    if (!swipe || event.pointerId !== swipe.id) return;
+    var dx = event.clientX - swipe.x;
+    var dy = event.clientY - swipe.y;
+    if (!swipe.locked) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      // Вертикальный жест — это прокрутка списка, жест перенос не начинает.
+      if (Math.abs(dy) > Math.abs(dx)) {
+        swipe = null;
+        return;
+      }
+      swipe.locked = true;
+      swipe.row.classList.add('swipe--dragging');
+      var panel = swipe.row.querySelector('.swipe__panel');
+      swipe.width = panel ? Math.min(panel.scrollWidth, swipe.row.offsetWidth - 60) : 0;
+      if (panel) panel.style.setProperty('--swipe-w', swipe.width + 'px');
+    }
+    swipe.dx = dx;
+    var base = swipe.row.classList.contains('swipe--open') ? -swipe.width : 0;
+    var offset = Math.max(-swipe.width, Math.min(0, base + dx));
+    swipe.row.style.setProperty('--swipe-x', offset + 'px');
+  });
+
+  function endSwipe(event) {
+    if (!swipe || event.pointerId !== swipe.id) return;
+    var row = swipe.row;
+    var opening = row.classList.contains('swipe--open');
+    var dx = swipe.dx || 0;
+    var locked = swipe.locked;
+    swipe = null;
+    row.classList.remove('swipe--dragging');
+    if (!locked) return;
+    // Тянули влево достаточно — открываем; вправо достаточно — закрываем.
+    if (!opening && dx < -40) setSwipeOpen(row, true);
+    else if (opening && dx > 40) setSwipeOpen(row, false);
+    else setSwipeOpen(row, opening);
+    // Щелчок, который закончил свайп, не должен отметить товар купленным.
+    row.dataset.swiped = String(Date.now());
+  }
+
+  document.addEventListener('pointerup', endSwipe);
+  document.addEventListener('pointercancel', endSwipe);
+
+  // Щелчок, который закончил свайп, не отмечает товар купленным.
+  document.addEventListener('click', function (event) {
+    var row = swipeRow(event.target);
+    if (!row || !row.dataset.swiped) return;
+    var recent = Date.now() - Number(row.dataset.swiped) < 400;
+    delete row.dataset.swiped;
+    if (recent) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }, true);
 
   // ---------- запуск ----------
 
