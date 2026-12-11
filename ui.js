@@ -322,6 +322,9 @@
     var loose = visible.filter(function (item) { return !D.effectiveStoreId(item); });
     if (loose.length) sections.push({ store: null, groups: categoryGroups(loose, D.categoriesSorted()) });
 
+    // Купленное не скрыто — магазины, где всё куплено, уходят в конец списка.
+    if (!trip.hidesBoughtItems || readOnly) sections = completedLast(trip, sections);
+
     return sections.map(function (section) {
       var head = '<div class="section-title"><span>' + esc(section.store ? section.store.name : 'Без магазина') + '</span>' +
         (section.store && !readOnly
@@ -334,6 +337,20 @@
         }).join('');
       }).join('') + '</div>';
     }).join('');
+  }
+
+  /** Ставит секции магазинов, где всё куплено, после остальных; порядок внутри — прежний. */
+  function completedLast(trip, sections) {
+    var done = [];
+    var rest = [];
+    sections.forEach(function (section) {
+      var items = section.store
+        ? trip.items.filter(function (item) { return D.effectiveStoreId(item) === section.store.id; })
+        : trip.items.filter(function (item) { return !D.effectiveStoreId(item); });
+      var isDone = items.length > 0 && items.every(function (item) { return item.isBought; });
+      (isDone ? done : rest).push(section);
+    });
+    return rest.concat(done);
   }
 
   /** Вид «по категориям»: один общий список по категориям, магазин подписан у товара. */
@@ -471,7 +488,7 @@
         '</div>';
 
       var sections = [];
-      D.storeList().forEach(function (store) {
+      D.tripStores(trip).forEach(function (store) {
         var items = D.sortedItems(trip.items.filter(function (item) {
           return D.effectiveStoreId(item) === store.id;
         }));

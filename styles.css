@@ -914,12 +914,63 @@ button.metric:active {
   box-shadow: var(--panel-shadow);
 }
 
+.tabbar__slide {
+  position: relative;
+  width: 100%;
+  max-width: 680px;
+  margin: 0 auto;
+  overflow: hidden;
+}
+
+/* Вкладки и панель «Добавить товар» лежат друг на друге: вниз — вторая, вверх — вкладки. */
 .tabbar__inner {
   display: flex;
   gap: 4px;
   width: 100%;
-  max-width: 680px;
-  margin: 0 auto;
+  min-width: 0;
+  transition: transform 0.22s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.tabbar--actions .tabbar__inner {
+  transform: translateY(-100%);
+}
+
+.tabbar__actions {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  transition: transform 0.22s cubic-bezier(0.32, 0.72, 0, 1);
+  transform: translateY(100%);
+}
+
+.tabbar--actions .tabbar__actions {
+  transform: translateY(0);
+}
+
+.tabbar__action {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: var(--bar-h);
+  padding: 10px 14px;
+  border-radius: var(--r-row);
+  background: linear-gradient(135deg, var(--copper), var(--copper-deep));
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 600;
+  box-shadow: var(--glow-copper);
+}
+
+.tabbar__action:active {
+  transform: scale(0.99);
+}
+
+.tabbar__action svg {
+  flex-shrink: 0;
 }
 
 .tab {
@@ -1623,11 +1674,24 @@ dialog.sheet > form.sheet__form {
     padding: 10px;
   }
 
+  .tabbar__slide {
+    overflow: visible;
+  }
+
   .tabbar__inner {
     flex-direction: column;
     gap: 6px;
     width: 100%;
     max-width: none;
+  }
+
+  .tabbar__actions,
+  .tabbar--actions .tabbar__actions {
+    display: none;
+  }
+
+  .tabbar--actions .tabbar__inner {
+    transform: none;
   }
 
   .tab {

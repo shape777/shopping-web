@@ -79,13 +79,34 @@
       { id: 'stores', hash: '#/stores', icon: 'store', label: 'Магазины' },
       { id: 'more', hash: '#/more', icon: 'more', label: 'Ещё' }
     ];
-    return '<nav class="tabbar" aria-label="Разделы"><div class="tabbar__inner">' +
+    return '<nav class="tabbar" aria-label="Разделы"><div class="tabbar__slide">' +
+      '<div class="tabbar__inner">' +
       tabs.map(function (tab) {
         var isActive = tab.id === active;
         return '<a class="tab' + (isActive ? ' is-active' : '') + '" href="' + tab.hash + '"' +
           (isActive ? ' aria-current="page"' : '') + '>' + UI.icon(tab.icon, 24) +
           '<span>' + tab.label + '</span></a>';
-      }).join('') + '</div></nav>';
+      }).join('') +
+      '</div>' +
+      '<div class="tabbar__actions" inert aria-hidden="true">' +
+      '<button class="tabbar__action" data-action="quick-add">' +
+      UI.icon('plus', 22) + '<span>Добавить товар</span></button>' +
+      '</div></div></nav>';
+  }
+
+  /** Поход для быстрого добавления: открытый, иначе ближайший по дате. */
+  function nearestTrip() {
+    var route = parts();
+    if (route[0] === 'trip' && route[1]) {
+      var current = D.tripById(route[1]);
+      if (current && !current.isArchived) return current;
+    }
+    var trips = D.sortedTrips().filter(function (trip) { return !trip.isArchived; });
+    if (!trips.length) return null;
+    var todayValue = D.today();
+    var upcoming = trips.filter(function (trip) { return trip.date >= todayValue; })
+      .sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+    return upcoming[0] || trips[0];
   }
 
   // ---------- отрисовка ----------
@@ -1313,6 +1334,17 @@
       render({ keepScroll: true });
     },
 
+    'quick-add': function () {
+      var trip = nearestTrip();
+      if (!trip) {
+        toast('Сначала создайте поход');
+        newTripForm();
+        return;
+      }
+      setTabbarActions(false);
+      go('#/trip/' + trip.id + '/add');
+    },
+
     'add-products': function (element) {
       go('#/trip/' + element.dataset.id + '/add');
     },
@@ -1939,6 +1971,68 @@
     createRepeats();
   });
 
+  // ---------- нижняя панель: свайп вниз открывает «Добавить товар» ----------
+
+  /** Показывает вместо вкладок панель с кнопкой добавления товара (или возвращает вкладки). */
+  function setTabbarActions(open) {
+    var bar = document.querySelector('.tabbar');
+    if (!bar) return;
+    var inner = bar.querySelector('.tabbar__inner');
+    var actions = bar.querySelector('.tabbar__actions');
+    bar.classList.toggle('tabbar--actions', Boolean(open));
+    if (inner) {
+      inner.inert = Boolean(open);
+      if (open) inner.setAttribute('aria-hidden', 'true');
+      else inner.removeAttribute('aria-hidden');
+    }
+    if (actions) {
+      actions.inert = !open;
+      actions.setAttribute('aria-hidden', open ? 'false' : 'true');
+    }
+  }
+
+  function mobileBar() {
+    return global.innerWidth < 1000;
+  }
+
+  var barSwipe = null;
+
+  document.addEventListener('pointerdown', function (event) {
+    if (event.button > 0 || !mobileBar()) return;
+    var bar = event.target.closest ? event.target.closest('.tabbar') : null;
+    if (!bar) return;
+    barSwipe = { x: event.clientX, y: event.clientY, id: event.pointerId, dy: 0, locked: false, bar: bar };
+  });
+
+  document.addEventListener('pointermove', function (event) {
+    if (!barSwipe || event.pointerId !== barSwipe.id) return;
+    var dy = event.clientY - barSwipe.y;
+    var dx = event.clientX - barSwipe.x;
+    barSwipe.dy = dy;
+    if (barSwipe.locked || (Math.abs(dy) < 10 && Math.abs(dx) < 10)) return;
+    // Горизонтальный жест по панели — не наш: пусть им занимается свайп экрана.
+    if (Math.abs(dx) > Math.abs(dy)) {
+      barSwipe = null;
+      return;
+    }
+    barSwipe.locked = true;
+  });
+
+  function endBarSwipe(event) {
+    if (!barSwipe || event.pointerId !== barSwipe.id) return;
+    var gesture = barSwipe;
+    barSwipe = null;
+    if (!gesture.locked) return;
+    // Вниз — панель «Добавить товар», вверх — снова разделы.
+    if (gesture.dy > 24) setTabbarActions(true);
+    else if (gesture.dy < -24) setTabbarActions(false);
+    // Щелчок, который закончил свайп, не должен переключать раздел.
+    gesture.bar.dataset.swiped = String(Date.now());
+  }
+
+  document.addEventListener('pointerup', endBarSwipe);
+  document.addEventListener('pointercancel', endBarSwipe);
+
   // ---------- свайп строки товара: перенос в магазин ----------
 
   /** Меняет вид похода: по магазинам или по категориям; выбор остаётся в списке. */
@@ -2061,6 +2155,10 @@
   document.addEventListener('pointerdown', function (event) {
     if (event.button > 0) return;
     if (viewDrag) return;
+    if (event.target.closest && event.target.closest('.tabbar')) {
+      screenSwipe = null;
+      return;
+    }
     var row = swipeRow(event.target);
     if (!row || !row.querySelector('.swipe__panel')) {
       // Нажатие мимо открытой строки закрывает полоску.
@@ -2153,6 +2251,18 @@
 
   // Щелчок, который закончил свайп, не отмечает товар купленным.
   document.addEventListener('click', function (event) {
+    var bar = event.target.closest ? event.target.closest('.tabbar') : null;
+    // Гасим только щелчок по вкладке, которым закончился свайп: кнопку «Добавить товар» он не трогает.
+    if (bar && bar.dataset.swiped && event.target.closest('.tab')) {
+      var recentBar = Date.now() - Number(bar.dataset.swiped) < 400;
+      delete bar.dataset.swiped;
+      if (recentBar) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+    }
+    if (bar) delete bar.dataset.swiped;
     var row = swipeRow(event.target);
     if (!row || !row.dataset.swiped) return;
     var recent = Date.now() - Number(row.dataset.swiped) < 400;
