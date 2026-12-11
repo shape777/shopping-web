@@ -351,6 +351,8 @@ a:focus-visible {
 /* Слои списка: во время свайпа второй вид едет под текущим. */
 .trip-view {
   position: relative;
+  /* Зазор между экранами: он виден, пока один список уезжает, а другой подходит. */
+  --view-gap: 16px;
 }
 
 .trip-view--dragging {
@@ -378,7 +380,7 @@ a:focus-visible {
 
 .trip-view--settling .trip-view__layer--current,
 .trip-view--settling .trip-view__layer--other {
-  transition: transform 0.18s ease, opacity 0.18s ease;
+  transition: transform 0.22s cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 

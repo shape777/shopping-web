@@ -1950,9 +1950,15 @@
     toast(next === 'categories' ? 'Вид: по категориям' : 'Вид: по магазинам');
   }
 
+  /** Шаг слайда: ширина экрана и зазор между экранами из стилей. */
+  function viewStep(wrapper) {
+    var gap = parseFloat(global.getComputedStyle(wrapper).getPropertyValue('--view-gap'));
+    return (wrapper.offsetWidth || 1) + (isNaN(gap) ? 16 : gap);
+  }
+
   /**
-   * Готовит смену вида прямо под пальцем: второй список кладётся слоем под текущим,
-   * и оба едут навстречу друг другу, пока тянешь.
+   * Готовит смену вида прямо под пальцем: второй список кладётся слоем рядом,
+   * и оба едут полосой с зазором между ними, пока тянешь.
    */
   function startViewDrag(gesture) {
     var wrapper = document.querySelector('.trip-view');
@@ -1966,8 +1972,9 @@
     wrapper.appendChild(preview);
     var current = wrapper.querySelector('.trip-view__layer--current');
     if (current) current.style.transform = 'translateX(0px)';
-    preview.style.transform = 'translateX(' + (gesture.dx < 0 ? 100 : -100) + '%)';
-    preview.style.opacity = '0';
+    // Второй вид стоит на шаг в стороне: между экранами остаётся промежуток.
+    var step = viewStep(wrapper);
+    preview.style.transform = 'translateX(' + (gesture.dx < 0 ? step : -step) + 'px)';
     return {
       wrapper: wrapper,
       preview: preview,
@@ -1981,30 +1988,27 @@
   function moveViewDrag(gesture) {
     var drag = viewDrag;
     if (!drag || !drag.current) return;
-    var width = drag.wrapper.offsetWidth || 1;
-    drag.dx = gesture.dx;
+    var step = viewStep(drag.wrapper);
+    var dx = gesture.dx;
+    drag.dx = dx;
     drag.dy = gesture.dy;
-    var progress = Math.min(1, Math.abs(gesture.dx) / (width * 0.55));
-    drag.current.style.transform = 'translateX(' + gesture.dx * 0.6 + 'px)';
-    drag.current.style.opacity = String(1 - progress * 0.5);
-    drag.preview.style.transform = 'translateX(' + (gesture.dx < 0 ? 1 : -1) * width * (1 - progress) + 'px)';
-    drag.preview.style.opacity = String(Math.max(0.15, progress));
+    // Слайд: оба списка едут с пальцем, между ними — зазор.
+    drag.current.style.transform = 'translateX(' + dx + 'px)';
+    drag.preview.style.transform = 'translateX(' + (dx < 0 ? dx + step : dx - step) + 'px)';
   }
 
   function endViewDrag() {
     var drag = viewDrag;
     viewDrag = null;
     if (!drag) return;
+    var step = viewStep(drag.wrapper);
+    var direction = drag.dx < 0 ? -1 : 1;
     var enough = Math.abs(drag.dx) > 60 && Math.abs(drag.dx) > Math.abs(drag.dy);
     drag.wrapper.classList.add('trip-view--settling');
     if (enough) {
-      // Доводим сдвиг до конца и показываем экран уже в новом виде.
-      if (drag.current) {
-        drag.current.style.transform = 'translateX(' + (drag.dx < 0 ? -1 : 1) * 24 + '%)';
-        drag.current.style.opacity = '0';
-      }
+      // Доводим слайд до конца и показываем экран уже в новом виде.
+      if (drag.current) drag.current.style.transform = 'translateX(' + direction * step + 'px)';
       drag.preview.style.transform = 'translateX(0px)';
-      drag.preview.style.opacity = '1';
       window.setTimeout(function () {
         D.state.ui.tripView = drag.other;
         D.save();
@@ -2013,13 +2017,9 @@
       }, 170);
       return;
     }
-    // Не хватило — списки возвращаются на место.
-    if (drag.current) {
-      drag.current.style.transform = 'translateX(0px)';
-      drag.current.style.opacity = '1';
-    }
-    drag.preview.style.transform = 'translateX(' + (drag.dx < 0 ? 1 : -1) * 100 + '%)';
-    drag.preview.style.opacity = '0';
+    // Не хватило — полоса возвращается на место.
+    if (drag.current) drag.current.style.transform = 'translateX(0px)';
+    drag.preview.style.transform = 'translateX(' + (drag.dx < 0 ? 1 : -1) * step + 'px)';
     window.setTimeout(function () {
       if (drag.preview.parentNode) drag.preview.parentNode.removeChild(drag.preview);
       drag.wrapper.classList.remove('trip-view--dragging', 'trip-view--settling');
