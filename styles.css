@@ -538,6 +538,11 @@ a:focus-visible {
   opacity: 0.55;
 }
 
+/* Товар уже в походе: галочка в его цвете, нажатие убирает его. */
+.row[aria-pressed="true"] .chev {
+  color: var(--green-ink);
+}
+
 .subhead {
   padding: 12px 16px 4px;
   font-size: 13px;
@@ -1174,6 +1179,14 @@ dialog.sheet::backdrop {
 
 .field > select {
   padding: 12px 0;
+}
+
+.field--switch .switch {
+  width: 51px;
+  height: 31px;
+  min-width: 51px;
+  padding: 0;
+  flex-shrink: 0;
 }
 
 dialog.sheet > form.sheet__form {

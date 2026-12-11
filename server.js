@@ -34,8 +34,23 @@ const pool = DATABASE_URL
   : null;
 
 let databaseReady = false;
+let databaseProblem = '';
 
 // ---------- база ----------
+
+/** Одной строкой: чего не хватает, если база не открылась. */
+function describeDatabaseError(error) {
+  if (error.code === 'ENOTFOUND' || error.code === 'EAI_AGAIN') {
+    return 'хост из DATABASE_URL не найден (' + error.message + '). ' +
+      'Имя «db» видно только внутри compose; на этом Mac в .env нужен ' +
+      'postgres://shopping:shopping@127.0.0.1:5434/shopping.';
+  }
+  if (error.code === 'ECONNREFUSED') {
+    return 'база не принимает подключения (' + error.message + '). ' +
+      'Проверьте, что она запущена: docker compose up -d db.';
+  }
+  return error.message;
+}
 
 async function prepareDatabase() {
   if (!pool) return;
@@ -48,10 +63,17 @@ async function prepareDatabase() {
       'doc jsonb not null)'
     );
     databaseReady = true;
+    databaseProblem = '';
     console.log('База готова');
   } catch (error) {
     databaseReady = false;
-    console.error('База недоступна: ' + error.message);
+    const message = describeDatabaseError(error);
+    // Одна и та же причина пишется один раз, чтобы не забивать лог повторами.
+    if (message !== databaseProblem) {
+      databaseProblem = message;
+      console.error('База недоступна: ' + message);
+      console.error('Пробую снова каждые 5 секунд; до этого приложение работает в браузере.');
+    }
     setTimeout(prepareDatabase, 5000);
   }
 }
@@ -199,7 +221,11 @@ function writeList(request, response, code) {
 function handleApi(request, response) {
   const url = new URL(request.url, 'http://localhost');
   if (url.pathname === '/api/health') {
-    return sendJson(response, 200, { ok: true, database: databaseReady });
+    return sendJson(response, 200, {
+      ok: true,
+      database: databaseReady,
+      configured: Boolean(pool)
+    });
   }
   const match = /^\/api\/lists\/([a-z0-9]{6,40})$/i.exec(url.pathname);
   if (!match) return sendJson(response, 404, { error: 'not_found' });

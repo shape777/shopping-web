@@ -110,6 +110,9 @@
     if (status === 'nodb') {
       return { tone: 'busy', title: 'Сервер без базы', text: 'Данные только в этом браузере' };
     }
+    if (status === 'waiting') {
+      return { tone: 'busy', title: 'База ещё не готова', text: 'Сервер подключится и повторит' };
+    }
     if (status === 'offline') {
       return {
         tone: 'busy',
@@ -150,6 +153,32 @@
 
   // ---------- чтение и запись ----------
 
+  /** Что с базой: строки подключения нет, ещё не готова или уже отвечает. */
+  function databaseState() {
+    return request('/api/health', 'GET').then(function (result) {
+      if (result.status !== 200 || !result.body) return 'offline';
+      if (!result.body.configured) return 'nodb';
+      return result.body.database ? 'ready' : 'waiting';
+    }).catch(function () {
+      return 'offline';
+    });
+  }
+
+  /** Сервер сам скажет, чего ему не хватает; «без базы» — только без строки подключения. */
+  function setDatabaseState() {
+    return databaseState().then(function (state) {
+      if (state === 'nodb') {
+        setStatus('nodb');
+      } else if (state === 'offline') {
+        setStatus('offline');
+      } else {
+        setStatus('waiting');
+        scheduleRetry();
+      }
+      return state;
+    });
+  }
+
   /** Reads the list from the server; creates it there when the code is new. */
   function pull() {
     if (busy) return Promise.resolve();
@@ -157,8 +186,7 @@
     setStatus('syncing');
     return request(API + code, 'GET').then(function (result) {
       if (result.status === 503) {
-        setStatus('nodb');
-        return;
+        return setDatabaseState();
       }
       if (result.status === 404) return create();
       if (result.status === 200 && result.body && result.body.doc) {
@@ -192,8 +220,7 @@
         return;
       }
       if (result.status === 503) {
-        setStatus('nodb');
-        return;
+        return setDatabaseState();
       }
       setStatus(dirty ? 'pending' : 'offline');
     });
@@ -237,8 +264,7 @@
         return;
       }
       if (result.status === 503) {
-        setStatus('nodb');
-        return;
+        return setDatabaseState();
       }
       throw new Error('HTTP ' + result.status);
     }).catch(function () {
@@ -258,7 +284,7 @@
 
   function scheduleRetry() {
     global.clearTimeout(retryTimer);
-    if (status !== 'offline' && status !== 'pending') return;
+    if (status !== 'offline' && status !== 'pending' && status !== 'waiting') return;
     retryTimer = global.setTimeout(function () {
       if (conflict) return;
       if (dirty) push();
@@ -330,8 +356,9 @@
       }
       if (result.status === 404) return { ok: false, reason: 'missing' };
       if (result.status === 503) {
-        setStatus('nodb');
-        return { ok: false, reason: 'nodb' };
+        return setDatabaseState().then(function (state) {
+          return { ok: false, reason: state === 'waiting' ? 'waiting' : state };
+        });
       }
       return { ok: false, reason: 'offline' };
     }).catch(function () {

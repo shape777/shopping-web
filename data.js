@@ -479,6 +479,13 @@
     save();
   }
 
+  function removeProductFromTrip(tripId, productId) {
+    var trip = tripById(tripId);
+    if (!trip) return;
+    trip.items = trip.items.filter(function (item) { return item.productId !== productId; });
+    save();
+  }
+
   /** Items of one category and one store, in the order shown on screen. */
   function itemGroup(trip, item) {
     var storeKey = effectiveStoreId(item) || '';
@@ -1346,6 +1353,7 @@
     deleteItem: deleteItem,
     tripHasProduct: tripHasProduct,
     addProductToTrip: addProductToTrip,
+    removeProductFromTrip: removeProductFromTrip,
     moveItem: moveItem,
     repeatTrip: repeatTrip,
     tripPlainText: tripPlainText,

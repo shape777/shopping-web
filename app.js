@@ -769,6 +769,8 @@
             toast('Списка с таким кодом нет в базе');
           } else if (result.reason === 'nodb') {
             toast('Сервер без базы');
+          } else if (result.reason === 'waiting') {
+            toast('База ещё не готова, попробуйте позже');
           } else if (result.reason === 'format') {
             toast('Код — это буквы и цифры');
           } else {
@@ -1122,9 +1124,17 @@
     },
 
     'add-product': function (element) {
-      D.addProductToTrip(element.dataset.trip, element.dataset.product);
+      var tripId = element.dataset.trip;
+      var productId = element.dataset.product;
+      // Повторное нажатие на добавленный товар убирает его из похода.
+      if (D.tripHasProduct(tripId, productId)) {
+        D.removeProductFromTrip(tripId, productId);
+        toast('Товар убран из похода');
+      } else {
+        D.addProductToTrip(tripId, productId);
+        toast('Товар добавлен');
+      }
       render({ keepScroll: true });
-      toast('Товар добавлен');
     },
 
     'create-product-here': function (element) {

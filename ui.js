@@ -376,7 +376,7 @@
     var category = product.categoryId ? D.categoryById(product.categoryId) : null;
     return '<button class="row' + (separated ? ' row--separated' : '') + '" data-action="add-product"' +
       ' data-trip="' + esc(trip.id) + '" data-product="' + esc(product.id) + '"' +
-      (inTrip ? ' disabled aria-disabled="true"' : '') + '>' +
+      ' aria-pressed="' + (inTrip ? 'true' : 'false') + '">' +
       '<span class="row__main">' +
       '<span class="row__title">' + esc(product.name) + '</span>' +
       (category ? '<span class="row__sub">' + esc(category.name) + '</span>' : '') +
