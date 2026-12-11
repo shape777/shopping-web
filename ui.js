@@ -253,36 +253,20 @@
       '<div class="content">' + emptyState('cart', 'Поход не найден', 'Возможно, он удалён') + '</div></div>';
 
     var readOnly = trip.isArchived;
+    var view = D.state.ui.tripView === 'categories' ? 'categories' : 'stores';
     var visible = trip.hidesBoughtItems && !readOnly
       ? trip.items.filter(function (item) { return !item.isBought; })
       : trip.items;
-    var sections = [];
-
-    D.storeList().forEach(function (store) {
-      var items = visible.filter(function (item) { return D.effectiveStoreId(item) === store.id; });
-      if (items.length) sections.push({ store: store, groups: categoryGroups(items, D.storeCategories(store)) });
-    });
-    var loose = visible.filter(function (item) { return !D.effectiveStoreId(item); });
-    if (loose.length) sections.push({ store: null, groups: categoryGroups(loose, D.categoriesSorted()) });
 
     var body = '';
     if (!trip.items.length) {
       body = emptyState('cart', 'Список пуст', 'Нажмите «+», чтобы добавить товары');
     } else if (!visible.length) {
       body = emptyState('check', 'Всё куплено', 'Выключите «Скрыть купленные» в меню «Ещё», чтобы увидеть список');
+    } else if (view === 'categories') {
+      body = categorySections(trip, visible, readOnly);
     } else {
-      body = sections.map(function (section) {
-        var head = '<div class="section-title"><span>' + esc(section.store ? section.store.name : 'Без магазина') + '</span>' +
-          (section.store && !readOnly
-            ? iconButton('store-menu', 'more', 'Действия с магазином', { id: section.store.id, trip: trip.id }, { muted: true })
-            : '') + '</div>';
-        return head + '<div class="card">' + section.groups.map(function (group, groupIndex) {
-          var subhead = '<div class="subhead">' + esc(group.title) + '</div>';
-          return subhead + group.items.map(function (item, index) {
-            return itemRow(trip, item, readOnly, index > 0 || groupIndex > 0);
-          }).join('');
-        }).join('') + '</div>';
-      }).join('');
+      body = storeSections(trip, visible, readOnly);
     }
 
     var actions = readOnly
@@ -301,11 +285,69 @@
 
     return '<div class="screen">' +
       topbar({ back: true, title: trip.name, subtitle: longDate(trip.date), actions: actions }) +
+      (trip.items.length ? viewSwitch(view) : '') +
       '<div class="content">' + body + '</div>' + footer +
       '</div>';
   }
 
-  function itemRow(trip, item, readOnly, separated) {
+  /** Переключатель вида похода: по магазинам или по категориям. */
+  function viewSwitch(view) {
+    function option(value, label) {
+      var active = value === view;
+      return '<button class="view-switch__option' + (active ? ' is-active' : '') + '"' +
+        ' data-action="trip-view" data-view="' + value + '"' +
+        ' aria-pressed="' + (active ? 'true' : 'false') + '">' + esc(label) + '</button>';
+    }
+    return '<div class="view-switch" role="group" aria-label="Вид списка">' +
+      option('stores', 'По магазинам') +
+      option('categories', 'По категориям') +
+      '</div>';
+  }
+
+  /** Вид «по магазинам»: магазины, внутри каждого — категории. */
+  function storeSections(trip, visible, readOnly) {
+    var sections = [];
+    D.tripStores(trip).forEach(function (store) {
+      var items = visible.filter(function (item) { return D.effectiveStoreId(item) === store.id; });
+      if (items.length) sections.push({ store: store, groups: categoryGroups(items, D.storeCategories(store)) });
+    });
+    var loose = visible.filter(function (item) { return !D.effectiveStoreId(item); });
+    if (loose.length) sections.push({ store: null, groups: categoryGroups(loose, D.categoriesSorted()) });
+
+    return sections.map(function (section) {
+      var head = '<div class="section-title"><span>' + esc(section.store ? section.store.name : 'Без магазина') + '</span>' +
+        (section.store && !readOnly
+          ? iconButton('store-menu', 'more', 'Действия с магазином', { id: section.store.id, trip: trip.id }, { muted: true })
+          : '') + '</div>';
+      return head + '<div class="card">' + section.groups.map(function (group, groupIndex) {
+        var subhead = '<div class="subhead">' + esc(group.title) + '</div>';
+        return subhead + group.items.map(function (item, index) {
+          return itemRow(trip, item, readOnly, index > 0 || groupIndex > 0, false);
+        }).join('');
+      }).join('') + '</div>';
+    }).join('');
+  }
+
+  /** Вид «по категориям»: один общий список по категориям, магазин подписан у товара. */
+  function categorySections(trip, visible, readOnly) {
+    var groups = [];
+    D.categoriesSorted().forEach(function (category) {
+      var items = visible.filter(function (item) { return D.productCategoryId(item) === category.id; });
+      if (items.length) groups.push({ title: category.name, items: D.sortedItems(items) });
+    });
+    var rest = visible.filter(function (item) { return !D.productCategoryId(item); });
+    if (rest.length) groups.push({ title: 'Без категории', items: D.sortedItems(rest) });
+
+    return groups.map(function (group) {
+      return '<div class="section-title"><span>' + esc(group.title) + '</span><span>' +
+        productsText(group.items.length) + '</span></div>' +
+        '<div class="card">' + group.items.map(function (item, index) {
+          return itemRow(trip, item, readOnly, index > 0, true);
+        }).join('') + '</div>';
+    }).join('');
+  }
+
+  function itemRow(trip, item, readOnly, separated, showStore) {
     var quantity = D.quantityText(item);
     var movedTo = item.storeId ? D.storeById(item.storeId) : null;
     var current = D.effectiveStoreId(item);
@@ -319,8 +361,9 @@
       '<span class="row__main">' +
       '<span class="row__title"><span class="row__name">' + esc(D.productName(item)) + '</span>' +
       (quantity ? ' <span class="muted">' + esc(quantity) + '</span>' : '') + '</span>' +
+      (showStore ? '<span class="row__sub">' + esc(D.effectiveStoreName(item)) + '</span>' : '') +
       (item.note ? '<span class="row__sub">' + esc(item.note) + '</span>' : '') +
-      (movedTo ? '<span class="row__sub">Перенесено в «' + esc(movedTo.name) + '»</span>' : '') +
+      (!showStore && movedTo ? '<span class="row__sub">Перенесено в «' + esc(movedTo.name) + '»</span>' : '') +
       '</span></button>' +
       (readOnly ? '' : iconButton('item-menu', 'more', 'Действия с товаром', { trip: trip.id, id: item.id }, { muted: true })) +
       '</div>';

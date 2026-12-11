@@ -17,7 +17,7 @@
       products: [],
       trips: [],
       templates: [],
-      ui: { tripsSort: 'date', notified: {} }
+      ui: { tripsSort: 'date', tripView: 'stores', notified: {} }
     };
   }
 
@@ -136,6 +136,8 @@
     }
 
     (input.trips || []).forEach(function (trip) {
+      var tripItems = (trip.items || []).map(normalizeItem).filter(Boolean);
+      var storeIdsKnown = next.stores.map(function (store) { return store.id; });
       next.trips.push({
         id: trip.id || uid('trip'),
         name: trim(trip.name) || 'Поход',
@@ -145,7 +147,11 @@
         reminderTime: trip.reminderTime ? trim(trip.reminderTime) : null,
         remindsDayBefore: Boolean(trip.remindsDayBefore),
         repeat: normalizeRepeat(trip.repeat),
-        items: (trip.items || []).map(normalizeItem).filter(Boolean)
+        // Порядок магазинов в походе: только известные магазины, без повторов.
+        storeOrder: (Array.isArray(trip.storeOrder) ? trip.storeOrder : []).filter(function (id, index, list) {
+          return storeIdsKnown.indexOf(id) >= 0 && list.indexOf(id) === index;
+        }),
+        items: tripItems
       });
     });
 
@@ -167,6 +173,7 @@
 
     var ui = input.ui || {};
     next.ui.tripsSort = ui.tripsSort === 'name' ? 'name' : 'date';
+    next.ui.tripView = ui.tripView === 'categories' ? 'categories' : 'stores';
     next.ui.notified = ui.notified && typeof ui.notified === 'object' ? ui.notified : {};
     return next;
   }
@@ -230,6 +237,18 @@
       .filter(function (store) { return store.sortOrder == null; })
       .sort(function (a, b) { return a.name.localeCompare(b.name, 'ru'); });
     return dragged.concat(rest);
+  }
+
+  /**
+   * Магазины в порядке похода: сначала те, что переставлены в походе (storeOrder),
+   * затем остальные в порядке «Магазинов». Пустые магазины здесь тоже есть.
+   */
+  function tripStores(trip) {
+    if (!trip) return storeList();
+    var listed = (trip.storeOrder || []).map(storeById).filter(Boolean);
+    return listed.concat(storeList().filter(function (store) {
+      return listed.indexOf(store) < 0;
+    }));
   }
 
   function storeCategories(store) {
@@ -570,6 +589,8 @@
         reminderTime: null,
         remindsDayBefore: false,
         repeat: { weekday: trip.repeat.weekday, templateId: trip.repeat.templateId || null },
+        // Порядок магазинов переходит, только если список берётся из самого похода.
+        storeOrder: template ? [] : (trip.storeOrder || []).slice(),
         items: source.map(function (item) {
           return {
             id: uid('item'),
@@ -602,6 +623,7 @@
       hidesBoughtItems: false,
       reminderTime: null,
       remindsDayBefore: false,
+      storeOrder: (source.storeOrder || []).slice(),
       items: source.items.map(function (item) {
         return {
           id: uid('item'),
@@ -623,7 +645,7 @@
   function tripPlainText(id) {
     var trip = tripById(id);
     if (!trip) return '';
-    var sections = storeList().map(function (store) {
+    var sections = tripStores(trip).map(function (store) {
       var storeItems = trip.items.filter(function (item) { return effectiveStoreId(item) === store.id; });
       return storeItems.length ? sectionText(store.name, storeItems) : null;
     }).filter(Boolean);
@@ -841,6 +863,20 @@
     ordered.splice(index, 1);
     ordered.splice(target, 0, categoryId);
     store.categoryOrder = ordered;
+    save();
+  }
+
+  /** Двигает магазин внутри одного похода; в «Магазинах» порядок не меняется. */
+  function moveTripStore(tripId, storeId, direction) {
+    var trip = tripById(tripId);
+    if (!trip) return;
+    var ordered = tripStores(trip).map(function (store) { return store.id; });
+    var index = ordered.indexOf(storeId);
+    var target = index + direction;
+    if (index < 0 || target < 0 || target >= ordered.length) return;
+    ordered.splice(index, 1);
+    ordered.splice(target, 0, storeId);
+    trip.storeOrder = ordered;
     save();
   }
 
@@ -1395,6 +1431,7 @@
     dayOffset: dayOffset,
     categoriesSorted: categoriesSorted,
     storeList: storeList,
+    tripStores: tripStores,
     storeCategories: storeCategories,
     categoryById: categoryById,
     storeById: storeById,
@@ -1454,6 +1491,7 @@
     deleteStore: deleteStore,
     moveStore: moveStore,
     moveCategoryInStore: moveCategoryInStore,
+    moveTripStore: moveTripStore,
     addTemplate: addTemplate,
     deleteTemplate: deleteTemplate,
     renameTemplate: renameTemplate,

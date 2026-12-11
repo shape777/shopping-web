@@ -1250,10 +1250,28 @@
       var trip = D.tripById(element.dataset.trip);
       var store = D.storeById(element.dataset.id);
       if (!trip || !store) return;
+      var order = D.tripStores(trip);
+      var position = order.indexOf(store);
       openMenu({
         title: store.name,
         items: [
           { label: 'Открыть магазин', icon: 'store', action: function () { go('#/store/' + store.id); } },
+          {
+            label: 'Выше в походе', icon: 'up', disabled: position <= 0,
+            action: function () {
+              D.moveTripStore(trip.id, store.id, -1);
+              closeSheet();
+              render({ keepScroll: true });
+            }
+          },
+          {
+            label: 'Ниже в походе', icon: 'down', disabled: position >= order.length - 1,
+            action: function () {
+              D.moveTripStore(trip.id, store.id, 1);
+              closeSheet();
+              render({ keepScroll: true });
+            }
+          },
           {
             label: 'Отметить всё купленным', icon: 'checkCircleFill',
             action: function () {
@@ -1285,6 +1303,14 @@
           }
         ]
       });
+    },
+
+    'trip-view': function (element) {
+      var view = element.dataset.view === 'categories' ? 'categories' : 'stores';
+      if (D.state.ui.tripView === view) return;
+      D.state.ui.tripView = view;
+      D.save();
+      render({ keepScroll: true });
     },
 
     'add-products': function (element) {
@@ -1915,9 +1941,25 @@
 
   // ---------- свайп строки товара: перенос в магазин ----------
 
+  /** Меняет вид похода: по магазинам или по категориям; выбор остаётся в списке. */
+  function switchTripView() {
+    var next = D.state.ui.tripView === 'categories' ? 'stores' : 'categories';
+    D.state.ui.tripView = next;
+    D.save();
+    render({ keepScroll: true });
+    toast(next === 'categories' ? 'Вид: по категориям' : 'Вид: по магазинам');
+  }
+
+  function onTripScreen() {
+    var route = parts();
+    return route[0] === 'trip' && !route[2];
+  }
+
   // Свайп влево открывает полоску магазинов под строкой, вправо закрывает её.
+  // Свайп вправо по строке или в любую сторону по свободному месту меняет вид.
   // Вертикальная прокрутка и короткое нажатие жест не перехватывают.
   var swipe = null;
+  var screenSwipe = null;
 
   function swipeRow(element) {
     return element ? element.closest('.swipe') : null;
@@ -1945,12 +1987,21 @@
     if (!row || !row.querySelector('.swipe__panel')) {
       // Нажатие мимо открытой строки закрывает полоску.
       setSwipeOpen(null);
+      // Свайп по свободному месту экрана меняет вид похода.
+      screenSwipe = onTripScreen()
+        ? { x: event.clientX, y: event.clientY, id: event.pointerId, dx: 0, dy: 0 }
+        : null;
       return;
     }
+    screenSwipe = null;
     swipe = { row: row, x: event.clientX, y: event.clientY, id: event.pointerId, dx: 0, locked: false, width: 0 };
   });
 
   document.addEventListener('pointermove', function (event) {
+    if (screenSwipe && event.pointerId === screenSwipe.id) {
+      screenSwipe.dx = event.clientX - screenSwipe.x;
+      screenSwipe.dy = event.clientY - screenSwipe.y;
+    }
     if (!swipe || event.pointerId !== swipe.id) return;
     var dx = event.clientX - swipe.x;
     var dy = event.clientY - swipe.y;
@@ -1985,12 +2036,24 @@
     // Тянули влево достаточно — открываем; вправо достаточно — закрываем.
     if (!opening && dx < -40) setSwipeOpen(row, true);
     else if (opening && dx > 40) setSwipeOpen(row, false);
+    else if (!opening && dx > 60) switchTripView();
     else setSwipeOpen(row, opening);
     // Щелчок, который закончил свайп, не должен отметить товар купленным.
     row.dataset.swiped = String(Date.now());
   }
 
+  function endScreenSwipe(event) {
+    if (!screenSwipe || event.pointerId !== screenSwipe.id) return;
+    var gesture = screenSwipe;
+    screenSwipe = null;
+    if (Math.abs(gesture.dx) < 60) return;
+    if (Math.abs(gesture.dy) > Math.abs(gesture.dx)) return;
+    switchTripView();
+  }
+
+  document.addEventListener('pointerup', endScreenSwipe);
   document.addEventListener('pointerup', endSwipe);
+  document.addEventListener('pointercancel', endScreenSwipe);
   document.addEventListener('pointercancel', endSwipe);
 
   // Щелчок, который закончил свайп, не отмечает товар купленным.

@@ -346,6 +346,37 @@ a:focus-visible {
   color: var(--red);
 }
 
+/* ---------- вид похода ---------- */
+
+.view-switch {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 4px;
+  margin: 10px 16px 2px;
+  padding: 4px;
+  border-radius: var(--r-pill);
+  background: var(--fill);
+  box-shadow: var(--surface-inset);
+}
+
+.view-switch__option {
+  min-height: 44px;
+  padding: 8px 10px;
+  border-radius: var(--r-pill);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-2);
+  transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.view-switch__option.is-active {
+  background: var(--surface);
+  color: var(--copper-ink);
+  font-weight: 600;
+  box-shadow: var(--surface-shadow-sm);
+}
+
 /* ---------- поиск ---------- */
 
 .search {
