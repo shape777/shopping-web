@@ -252,22 +252,9 @@
     if (!trip) return '<div class="screen">' + topbar({ back: true, title: 'Поход' }) +
       '<div class="content">' + emptyState('cart', 'Поход не найден', 'Возможно, он удалён') + '</div></div>';
 
-    var readOnly = trip.isArchived;
     var view = D.state.ui.tripView === 'categories' ? 'categories' : 'stores';
-    var visible = trip.hidesBoughtItems && !readOnly
-      ? trip.items.filter(function (item) { return !item.isBought; })
-      : trip.items;
-
-    var body = '';
-    if (!trip.items.length) {
-      body = emptyState('cart', 'Список пуст', 'Нажмите «+», чтобы добавить товары');
-    } else if (!visible.length) {
-      body = emptyState('check', 'Всё куплено', 'Выключите «Скрыть купленные» в меню «Ещё», чтобы увидеть список');
-    } else if (view === 'categories') {
-      body = categorySections(trip, visible, readOnly);
-    } else {
-      body = storeSections(trip, visible, readOnly);
-    }
+    var readOnly = trip.isArchived;
+    var body = tripList(trip.id, view);
 
     var actions = readOnly
       ? iconButton('trip-menu', 'more', 'Ещё', { id: trip.id })
@@ -286,8 +273,29 @@
     return '<div class="screen">' +
       topbar({ back: true, title: trip.name, subtitle: longDate(trip.date), actions: actions }) +
       (trip.items.length ? viewSwitch(view) : '') +
-      '<div class="content">' + body + '</div>' + footer +
+      '<div class="content"><div class="trip-view">' +
+      '<div class="trip-view__layer trip-view__layer--current">' + body + '</div>' +
+      '</div></div>' + footer +
       '</div>';
+  }
+
+  /** Список похода в нужном виде: он же служит превью при свайпе. */
+  function tripList(tripId, view) {
+    var trip = D.tripById(tripId);
+    if (!trip) return '';
+    var readOnly = trip.isArchived;
+    var visible = trip.hidesBoughtItems && !readOnly
+      ? trip.items.filter(function (item) { return !item.isBought; })
+      : trip.items;
+    if (!trip.items.length) {
+      return emptyState('cart', 'Список пуст', 'Нажмите «+», чтобы добавить товары');
+    }
+    if (!visible.length) {
+      return emptyState('check', 'Всё куплено', 'Выключите «Скрыть купленные» в меню «Ещё», чтобы увидеть список');
+    }
+    return view === 'categories'
+      ? categorySections(trip, visible, readOnly)
+      : storeSections(trip, visible, readOnly);
   }
 
   /** Переключатель вида похода: по магазинам или по категориям. */
@@ -1010,6 +1018,13 @@
       '</div>';
   }
 
+  /** Подпись с версией: её значение лежит в index.html, в meta app-version. */
+  function versionText() {
+    var meta = document.querySelector('meta[name="app-version"]');
+    var version = meta ? meta.getAttribute('content') : '';
+    return version ? 'Список покупок · версия ' + version : 'Список покупок';
+  }
+
   // ---------- синхронизация ----------
 
   function syncScreen() {
@@ -1092,7 +1107,8 @@
         value: row.value, separated: index > 0, chevron: true
       });
     }).join('') + '</div>' +
-      '<p class="sheet__foot">Синхронизация, резервная копия, копии и списки</p>';
+      '<p class="sheet__foot">Синхронизация, резервная копия, копии и списки</p>' +
+      '<p class="sheet__foot sheet__foot--version">' + esc(versionText()) + '</p>';
 
     return '<div class="screen">' +
       topbar({
@@ -1129,6 +1145,7 @@
     pill: pill,
     categoryGroups: categoryGroups,
     tripsScreen: tripsScreen,
+    tripList: tripList,
     tripScreen: tripScreen,
     addProductsScreen: addProductsScreen,
     summaryScreen: summaryScreen,

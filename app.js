@@ -1950,6 +1950,82 @@
     toast(next === 'categories' ? 'Вид: по категориям' : 'Вид: по магазинам');
   }
 
+  /**
+   * Готовит смену вида прямо под пальцем: второй список кладётся слоем под текущим,
+   * и оба едут навстречу друг другу, пока тянешь.
+   */
+  function startViewDrag(gesture) {
+    var wrapper = document.querySelector('.trip-view');
+    if (!wrapper || !onTripScreen()) return null;
+    var other = D.state.ui.tripView === 'categories' ? 'stores' : 'categories';
+    var preview = document.createElement('div');
+    preview.className = 'trip-view__layer trip-view__layer--other';
+    preview.setAttribute('aria-hidden', 'true');
+    preview.innerHTML = UI.tripList(parts()[1], other);
+    wrapper.classList.add('trip-view--dragging');
+    wrapper.appendChild(preview);
+    var current = wrapper.querySelector('.trip-view__layer--current');
+    if (current) current.style.transform = 'translateX(0px)';
+    preview.style.transform = 'translateX(' + (gesture.dx < 0 ? 100 : -100) + '%)';
+    preview.style.opacity = '0';
+    return {
+      wrapper: wrapper,
+      preview: preview,
+      current: current,
+      other: other,
+      dx: 0,
+      dy: 0
+    };
+  }
+
+  function moveViewDrag(gesture) {
+    var drag = viewDrag;
+    if (!drag || !drag.current) return;
+    var width = drag.wrapper.offsetWidth || 1;
+    drag.dx = gesture.dx;
+    drag.dy = gesture.dy;
+    var progress = Math.min(1, Math.abs(gesture.dx) / (width * 0.55));
+    drag.current.style.transform = 'translateX(' + gesture.dx * 0.6 + 'px)';
+    drag.current.style.opacity = String(1 - progress * 0.5);
+    drag.preview.style.transform = 'translateX(' + (gesture.dx < 0 ? 1 : -1) * width * (1 - progress) + 'px)';
+    drag.preview.style.opacity = String(Math.max(0.15, progress));
+  }
+
+  function endViewDrag() {
+    var drag = viewDrag;
+    viewDrag = null;
+    if (!drag) return;
+    var enough = Math.abs(drag.dx) > 60 && Math.abs(drag.dx) > Math.abs(drag.dy);
+    drag.wrapper.classList.add('trip-view--settling');
+    if (enough) {
+      // Доводим сдвиг до конца и показываем экран уже в новом виде.
+      if (drag.current) {
+        drag.current.style.transform = 'translateX(' + (drag.dx < 0 ? -1 : 1) * 24 + '%)';
+        drag.current.style.opacity = '0';
+      }
+      drag.preview.style.transform = 'translateX(0px)';
+      drag.preview.style.opacity = '1';
+      window.setTimeout(function () {
+        D.state.ui.tripView = drag.other;
+        D.save();
+        render({ keepScroll: true });
+        toast(drag.other === 'categories' ? 'Вид: по категориям' : 'Вид: по магазинам');
+      }, 170);
+      return;
+    }
+    // Не хватило — списки возвращаются на место.
+    if (drag.current) {
+      drag.current.style.transform = 'translateX(0px)';
+      drag.current.style.opacity = '1';
+    }
+    drag.preview.style.transform = 'translateX(' + (drag.dx < 0 ? 1 : -1) * 100 + '%)';
+    drag.preview.style.opacity = '0';
+    window.setTimeout(function () {
+      if (drag.preview.parentNode) drag.preview.parentNode.removeChild(drag.preview);
+      drag.wrapper.classList.remove('trip-view--dragging', 'trip-view--settling');
+    }, 220);
+  }
+
   function onTripScreen() {
     var route = parts();
     return route[0] === 'trip' && !route[2];
@@ -1960,6 +2036,7 @@
   // Вертикальная прокрутка и короткое нажатие жест не перехватывают.
   var swipe = null;
   var screenSwipe = null;
+  var viewDrag = null;
 
   function swipeRow(element) {
     return element ? element.closest('.swipe') : null;
@@ -1983,13 +2060,14 @@
 
   document.addEventListener('pointerdown', function (event) {
     if (event.button > 0) return;
+    if (viewDrag) return;
     var row = swipeRow(event.target);
     if (!row || !row.querySelector('.swipe__panel')) {
       // Нажатие мимо открытой строки закрывает полоску.
       setSwipeOpen(null);
       // Свайп по свободному месту экрана меняет вид похода.
       screenSwipe = onTripScreen()
-        ? { x: event.clientX, y: event.clientY, id: event.pointerId, dx: 0, dy: 0 }
+        ? { x: event.clientX, y: event.clientY, id: event.pointerId, dx: 0, dy: 0, locked: false }
         : null;
       return;
     }
@@ -2001,6 +2079,17 @@
     if (screenSwipe && event.pointerId === screenSwipe.id) {
       screenSwipe.dx = event.clientX - screenSwipe.x;
       screenSwipe.dy = event.clientY - screenSwipe.y;
+      if (!screenSwipe.locked) {
+        if (Math.abs(screenSwipe.dx) < 8 && Math.abs(screenSwipe.dy) < 8) return;
+        // Вертикальный жест — прокрутка, вид не меняется.
+        if (Math.abs(screenSwipe.dy) > Math.abs(screenSwipe.dx)) {
+          screenSwipe = null;
+          return;
+        }
+        screenSwipe.locked = true;
+        viewDrag = startViewDrag(screenSwipe);
+      }
+      if (viewDrag) moveViewDrag(screenSwipe);
     }
     if (!swipe || event.pointerId !== swipe.id) return;
     var dx = event.clientX - swipe.x;
@@ -2010,6 +2099,16 @@
       // Вертикальный жест — это прокрутка списка, жест перенос не начинает.
       if (Math.abs(dy) > Math.abs(dx)) {
         swipe = null;
+        return;
+      }
+      // Вправо по закрытой строке — смена вида: экран начинает меняться сразу.
+      if (dx > 0 && !swipe.row.classList.contains('swipe--open')) {
+        var gesture = { x: swipe.x, y: swipe.y, id: swipe.id, dx: dx, dy: dy, locked: true };
+        swipe.row.dataset.swiped = String(Date.now());
+        swipe = null;
+        screenSwipe = gesture;
+        viewDrag = startViewDrag(gesture);
+        if (viewDrag) moveViewDrag(gesture);
         return;
       }
       swipe.locked = true;
@@ -2036,7 +2135,6 @@
     // Тянули влево достаточно — открываем; вправо достаточно — закрываем.
     if (!opening && dx < -40) setSwipeOpen(row, true);
     else if (opening && dx > 40) setSwipeOpen(row, false);
-    else if (!opening && dx > 60) switchTripView();
     else setSwipeOpen(row, opening);
     // Щелчок, который закончил свайп, не должен отметить товар купленным.
     row.dataset.swiped = String(Date.now());
@@ -2044,11 +2142,8 @@
 
   function endScreenSwipe(event) {
     if (!screenSwipe || event.pointerId !== screenSwipe.id) return;
-    var gesture = screenSwipe;
     screenSwipe = null;
-    if (Math.abs(gesture.dx) < 60) return;
-    if (Math.abs(gesture.dy) > Math.abs(gesture.dx)) return;
-    switchTripView();
+    endViewDrag();
   }
 
   document.addEventListener('pointerup', endScreenSwipe);

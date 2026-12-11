@@ -348,6 +348,40 @@ a:focus-visible {
 
 /* ---------- вид похода ---------- */
 
+/* Слои списка: во время свайпа второй вид едет под текущим. */
+.trip-view {
+  position: relative;
+}
+
+.trip-view--dragging {
+  overflow: hidden;
+}
+
+.trip-view__layer--current {
+  position: relative;
+  z-index: 1;
+}
+
+.trip-view__layer--other {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.trip-view--dragging .trip-view__layer--current,
+.trip-view--dragging .trip-view__layer--other {
+  will-change: transform, opacity;
+}
+
+.trip-view--settling .trip-view__layer--current,
+.trip-view--settling .trip-view__layer--other {
+  transition: transform 0.18s ease, opacity 0.18s ease;
+}
+
+
 .view-switch {
   display: grid;
   grid-auto-flow: column;
@@ -1136,6 +1170,11 @@ dialog.sheet::backdrop {
   font-size: 13px;
   color: var(--text-2);
   line-height: 1.4;
+}
+
+.sheet__foot--version {
+  padding-top: 6px;
+  opacity: 0.8;
 }
 
 .sheet__lead {
