@@ -905,6 +905,11 @@ dialog.sheet:focus {
   outline: none;
 }
 
+/* Карточка под списком вариантов: пока выбор открыт, её не видно. */
+dialog.sheet--behind {
+  visibility: hidden;
+}
+
 dialog.sheet::backdrop {
   background: rgba(28, 20, 12, 0.42);
   animation: fade-in 0.2s ease;
@@ -1181,6 +1186,79 @@ dialog.sheet::backdrop {
   padding: 12px 0;
 }
 
+.field__picker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 12px 0;
+  font-size: 17px;
+  text-align: left;
+  color: var(--text);
+}
+
+.field__picker-value {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.field__picker svg {
+  flex-shrink: 0;
+  color: var(--text-2);
+}
+
+.choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 8px;
+  padding: 2px 0 4px;
+}
+
+.choice {
+  min-height: 44px;
+  min-width: 0;
+  padding: 10px 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  border: 1px solid var(--surface-border);
+  box-shadow: var(--surface-shadow-sm);
+  font-size: 15px;
+  color: var(--text);
+  transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
+}
+
+/* Фокус поля и ряда кнопок показывает вся ячейка, а не рамка внутри неё. */
+.field__picker:focus-visible,
+.choice:focus-visible {
+  outline: none;
+  box-shadow: var(--surface-shadow-sm);
+}
+
+.choice:active {
+  transform: scale(0.97);
+}
+
+.choice.is-active {
+  background: linear-gradient(135deg, var(--copper), var(--copper-deep));
+  border-color: rgba(255, 255, 255, 0.35);
+  color: #ffffff;
+  box-shadow: var(--glow-copper);
+}
+
+.menu-action.is-active .menu-label {
+  font-weight: 600;
+}
+
+.menu-action.is-active svg {
+  color: var(--copper-ink);
+}
+
 .field--switch .switch {
   width: 51px;
   height: 31px;
@@ -1250,6 +1328,10 @@ dialog.sheet > form.sheet__form {
   .btn-text:hover,
   .tab:hover {
     background: var(--press);
+  }
+
+  .choice:hover {
+    box-shadow: var(--surface-shadow);
   }
 
   .menu-action:hover,

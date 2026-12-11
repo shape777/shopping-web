@@ -73,6 +73,17 @@
     }
   }
 
+  /** Повтор раз в неделю: 1 — понедельник … 7 — воскресенье. */
+  function normalizeRepeat(source) {
+    if (!source || typeof source !== 'object') return null;
+    var weekday = Number(source.weekday);
+    if (!(weekday >= 1 && weekday <= 7)) return null;
+    return {
+      weekday: Math.round(weekday),
+      templateId: source.templateId || null
+    };
+  }
+
   function normalize(source) {
     var next = emptyState();
     var input = source || {};
@@ -133,6 +144,7 @@
         hidesBoughtItems: Boolean(trip.hidesBoughtItems),
         reminderTime: trip.reminderTime ? trim(trip.reminderTime) : null,
         remindsDayBefore: Boolean(trip.remindsDayBefore),
+        repeat: normalizeRepeat(trip.repeat),
         items: (trip.items || []).map(normalizeItem).filter(Boolean)
       });
     });
@@ -175,6 +187,27 @@
     var parts = String(value || '').split('-');
     if (parts.length !== 3) return new Date();
     return new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]), 12, 0, 0);
+  }
+
+  /** Названия дней для подписей: «каждую пятницу», «каждый понедельник». */
+  var WEEKDAYS = [null, 'каждый понедельник', 'каждый вторник', 'каждую среду',
+    'каждый четверг', 'каждую пятницу', 'каждую субботу', 'каждое воскресенье'];
+
+  function weekdayTitle(weekday) {
+    var title = WEEKDAYS[Number(weekday)] || '';
+    return title ? title.charAt(0).toUpperCase() + title.slice(1) : '';
+  }
+
+  function repeatTitle(repeat) {
+    return repeat ? weekdayTitle(repeat.weekday) : '';
+  }
+
+  /** Ближайшая дата с этим днём недели, сегодняшняя тоже подходит. */
+  function nextWeekdayDate(weekday) {
+    var date = new Date();
+    var difference = (Number(weekday) % 7 - date.getDay() + 7) % 7;
+    date.setDate(date.getDate() + difference);
+    return dateString(date);
   }
 
   function dayOffset(days) {
@@ -332,6 +365,7 @@
       hidesBoughtItems: false,
       reminderTime: options.reminderTime || null,
       remindsDayBefore: Boolean(options.remindsDayBefore),
+      repeat: normalizeRepeat(options.repeat),
       items: []
     };
     var template = options.templateId ? templateById(options.templateId) : null;
@@ -362,6 +396,7 @@
     if ('reminderTime' in changes) trip.reminderTime = changes.reminderTime || null;
     if ('remindsDayBefore' in changes) trip.remindsDayBefore = Boolean(changes.remindsDayBefore);
     if (!trip.reminderTime) trip.remindsDayBefore = false;
+    if ('repeat' in changes) trip.repeat = normalizeRepeat(changes.repeat);
     save();
   }
 
@@ -512,6 +547,48 @@
     group[target].manualOrder = group[index].manualOrder;
     group[index].manualOrder = swap;
     save();
+  }
+
+  /**
+   * Создаёт следующий поход для каждого недельного повтора, чей поход уже прошёл.
+   * Список берётся из шаблона, а если шаблона нет — из самого похода.
+   */
+  function repeatDueTrips() {
+    var created = [];
+    var todayValue = today();
+    data.trips.forEach(function (trip) {
+      if (!trip.repeat || trip.isArchived) return;
+      if (trip.date >= todayValue) return;
+      var template = trip.repeat.templateId ? templateById(trip.repeat.templateId) : null;
+      var source = template ? template.items : trip.items;
+      var next = {
+        id: uid('trip'),
+        name: trip.name,
+        date: nextWeekdayDate(trip.repeat.weekday),
+        isArchived: false,
+        hidesBoughtItems: false,
+        reminderTime: null,
+        remindsDayBefore: false,
+        repeat: { weekday: trip.repeat.weekday, templateId: trip.repeat.templateId || null },
+        items: source.map(function (item) {
+          return {
+            id: uid('item'),
+            productId: item.productId,
+            isBought: false,
+            storeId: item.storeId || null,
+            quantity: trim(item.quantity),
+            unit: trim(item.unit),
+            manualOrder: item.manualOrder == null ? null : item.manualOrder,
+            note: trim(item.note)
+          };
+        })
+      };
+      trip.repeat = null;
+      data.trips.push(next);
+      created.push(next);
+    });
+    if (created.length) save();
+    return created;
   }
 
   function repeatTrip(id, date) {
@@ -1335,6 +1412,9 @@
     sortedTrips: sortedTrips,
     monthGroups: monthGroups,
     monthTitle: monthTitle,
+    weekdayTitle: weekdayTitle,
+    repeatTitle: repeatTitle,
+    repeatDueTrips: repeatDueTrips,
     searchTrips: searchTrips,
     sortedItems: sortedItems,
     addTrip: addTrip,

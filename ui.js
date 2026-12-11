@@ -220,6 +220,7 @@
 
   function tripRow(trip, separated) {
     var sub = longDate(trip.date);
+    if (trip.repeat) sub += ' · ' + D.repeatTitle(trip.repeat).toLowerCase();
     return '<div class="row' + (separated ? ' row--separated' : '') + '">' +
       '<button class="row__main row__main--button" data-action="open-trip" data-id="' + esc(trip.id) + '">' +
       '<span class="row__title row__title--strong">' + esc(trip.name) + '</span>' +
@@ -291,7 +292,8 @@
 
     var footer = '';
     if (trip.items.length) {
-      footer = pill('Куплено ' + D.tripBoughtCount(trip) + ' из ' + trip.items.length);
+      footer = pill('Куплено ' + D.tripBoughtCount(trip) + ' из ' + trip.items.length +
+        (trip.repeat ? ' · ' + D.repeatTitle(trip.repeat).toLowerCase() : ''));
     }
     if (local.tripCopied) {
       footer = pill('Скопировано', { accent: true }) + footer;

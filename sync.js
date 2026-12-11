@@ -236,6 +236,8 @@
     dirty = false;
     setStatus('synced');
     refresh();
+    // Повторы считаются по списку из базы, а не по копии браузера.
+    if (global.ShoppingApp && global.ShoppingApp.repeats) global.ShoppingApp.repeats();
   }
 
   /** Sends this browser's list to the server. */

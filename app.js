@@ -10,7 +10,7 @@
   var sheetRoot = document.getElementById('sheet-root');
   var toastRoot = document.getElementById('toast-root');
 
-  var currentSheet = null;
+  var sheets = [];
   var toastTimer = null;
   var scrollMemory = 0;
 
@@ -242,17 +242,22 @@
 
   // ---------- окна ----------
 
+  /** Закрывает верхнее окно: под ним остаётся то, что было открыто раньше. */
   function closeSheet() {
-    if (!currentSheet) return;
-    var sheet = currentSheet;
-    currentSheet = null;
-    sheet.close();
-    sheet.remove();
+    var sheet = sheets.pop();
+    if (!sheet) return;
+    sheet.dialog.close();
+    sheet.dialog.remove();
+    if (sheet.onClose) sheet.onClose();
+  }
+
+  function closeAllSheets() {
+    while (sheets.length) closeSheet();
   }
 
   function mountSheet(html, options) {
     var settings = options || {};
-    closeSheet();
+    if (!settings.stack) closeAllSheets();
     var dialog = document.createElement('dialog');
     dialog.className = 'sheet';
     dialog.innerHTML = html;
@@ -275,8 +280,9 @@
     });
     dialog.addEventListener('close', function () {
       dialog.remove();
+      sheets = sheets.filter(function (entry) { return entry.dialog !== dialog; });
     });
-    currentSheet = dialog;
+    sheets.push({ dialog: dialog, onClose: settings.onClose });
     dialog.tabIndex = -1;
     dialog.showModal();
     dialog.focus({ preventScroll: true });
@@ -421,6 +427,29 @@
     if (field.type === 'date') return datePartsField(field, id);
     if (field.type === 'time') return timePartsField(field, id);
     var label = field.label ? '<label for="' + id + '">' + UI.esc(field.label) + '</label>' : '';
+    var plain = field.label ? '<label>' + UI.esc(field.label) + '</label>' : '';
+    if (field.type === 'choices') {
+      var chosen = String(field.value == null ? '' : field.value);
+      return '<div class="field">' + plain +
+        '<input type="hidden" name="' + UI.esc(field.name) + '" value="' + UI.esc(chosen) + '">' +
+        '<div class="choices">' + (field.options || []).map(function (option) {
+          var active = String(option.value) === chosen;
+          return '<button type="button" class="choice' + (active ? ' is-active' : '') + '"' +
+            ' data-choice="' + UI.esc(field.name) + '" data-value="' + UI.esc(option.value) + '"' +
+            ' aria-pressed="' + (active ? 'true' : 'false') + '">' + UI.esc(option.label) + '</button>';
+        }).join('') + '</div></div>';
+    }
+    if (field.type === 'picker') {
+      var current = String(field.value == null ? '' : field.value);
+      var shown = (field.options || []).find(function (option) {
+        return String(option.value) === current;
+      });
+      return '<div class="field">' + plain +
+        '<input type="hidden" name="' + UI.esc(field.name) + '" value="' + UI.esc(current) + '">' +
+        '<button type="button" class="field__picker" data-picker="' + UI.esc(field.name) + '">' +
+        '<span class="field__picker-value">' + UI.esc(shown ? shown.label : '') + '</span>' +
+        UI.icon('chevron', 15) + '</button></div>';
+    }
     if (field.type === 'select') {
       return '<div class="field">' + label +
         '<select id="' + id + '" name="' + UI.esc(field.name) + '">' +
@@ -477,6 +506,25 @@
     );
 
     var form = dialog.querySelector('form');
+    dialog.querySelectorAll('[data-choice]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        var name = button.getAttribute('data-choice');
+        var input = form.elements[name];
+        if (input) input.value = button.getAttribute('data-value');
+        dialog.querySelectorAll('[data-choice="' + name + '"]').forEach(function (other) {
+          var active = other === button;
+          other.classList.toggle('is-active', active);
+          other.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+      });
+    });
+    dialog.querySelectorAll('[data-picker]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        var name = button.getAttribute('data-picker');
+        var field = fields.find(function (entry) { return entry.name === name; });
+        if (field) openPicker(field, button, form);
+      });
+    });
     dialog.querySelector('[data-cancel]').addEventListener('click', closeSheet);
     dialog.querySelector('.btn-text--strong').addEventListener('click', function (event) {
       event.preventDefault();
@@ -499,10 +547,81 @@
     return dialog;
   }
 
+  /** Список вариантов поверх формы: выбор возвращает на карточку товара. */
+  function openPicker(field, button, form) {
+    var input = form.elements[field.name];
+    var current = input ? input.value : '';
+    var options = field.options || [];
+    var card = form.closest('dialog');
+    if (card) card.classList.add('sheet--behind');
+    var dialog = mountSheet(
+      '<div class="sheet__head"><h2>' + UI.esc(field.label || 'Выбор') + '</h2></div>' +
+      '<div class="sheet__body"><div class="sheet__menu">' +
+      options.map(function (option) {
+        var active = String(option.value) === String(current);
+        return '<button type="button" class="menu-action' + (active ? ' is-active' : '') + '"' +
+          ' data-pick="' + UI.esc(option.value) + '" aria-pressed="' + (active ? 'true' : 'false') + '">' +
+          '<span class="menu-label">' + UI.esc(option.label) + '</span>' +
+          (active ? UI.icon('check', 20) : '') + '</button>';
+      }).join('') +
+      '<button type="button" class="menu-action menu-action--quiet" data-pick-close>Закрыть</button>' +
+      '</div></div>',
+      {
+        stack: true,
+        onClose: function () {
+          if (card) card.classList.remove('sheet--behind');
+        }
+      }
+    );
+
+    dialog.addEventListener('click', function (event) {
+      if (event.target.closest('[data-pick-close]')) {
+        closeSheet();
+        return;
+      }
+      var row = event.target.closest('[data-pick]');
+      if (!row) return;
+      var value = row.getAttribute('data-pick');
+      var picked = options.find(function (option) {
+        return String(option.value) === value;
+      });
+      if (input) input.value = value;
+      var shown = button.querySelector('.field__picker-value');
+      if (shown && picked) shown.textContent = picked.label;
+      closeSheet();
+      button.focus({ preventScroll: true });
+    });
+    return dialog;
+  }
+
+  /** Варианты «Повторять»: «Не повторять» и семь дней недели. */
+  function repeatOptions() {
+    var options = [{ value: '', label: 'Не повторять' }];
+    for (var weekday = 1; weekday <= 7; weekday += 1) {
+      options.push({ value: String(weekday), label: D.weekdayTitle(weekday) });
+    }
+    return options;
+  }
+
+  function repeatValue(trip) {
+    return trip && trip.repeat ? String(trip.repeat.weekday) : '';
+  }
+
+  function repeatRule(value, templateId) {
+    if (!value) return null;
+    return { weekday: Number(value), templateId: templateId || null };
+  }
+
+  function templateOptions(first) {
+    var templates = D.state.templates.slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'ru'); });
+    return [first].concat(templates.map(function (template) {
+      return { value: template.id, label: template.name };
+    }));
+  }
+
   // ---------- формы походов ----------
 
   function newTripForm() {
-    var templates = D.state.templates.slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'ru'); });
     openForm({
       title: 'Новый поход',
       submitLabel: 'Создать',
@@ -511,15 +630,23 @@
         { name: 'date', type: 'date', value: D.today(), label: 'Дата' },
         {
           name: 'template', type: 'select', label: 'Начать с',
-          options: [{ value: '', label: 'Пустой список' }].concat(templates.map(function (template) {
-            return { value: template.id, label: template.name };
-          }))
+          options: templateOptions({ value: '', label: 'Пустой список' })
+        },
+        {
+          name: 'repeat', type: 'picker', label: 'Повторять', value: '',
+          options: repeatOptions()
         }
       ],
+      footer: 'С выбранным днём недели после этого похода сам появится следующий — на ближайший такой день, со списком из того же шаблона.',
       onSubmit: function (values) {
         var name = values.name.trim();
         if (!name) return false;
-        var trip = D.addTrip({ name: name, date: values.date || D.today(), templateId: values.template || null });
+        var trip = D.addTrip({
+          name: name,
+          date: values.date || D.today(),
+          templateId: values.template || null,
+          repeat: repeatRule(values.repeat, values.template || null)
+        });
         go('#/trip/' + trip.id);
         return true;
       }
@@ -534,9 +661,19 @@
         { name: 'date', type: 'date', value: trip.date, label: 'Дата' },
         { name: 'reminder', type: 'switch', label: 'Напоминание', value: Boolean(trip.reminderTime) },
         { name: 'dayBefore', type: 'switch', label: 'Напоминание накануне', value: trip.remindsDayBefore },
-        { name: 'time', type: 'time', value: trip.reminderTime || '10:00', label: 'Время' }
+        { name: 'time', type: 'time', value: trip.reminderTime || '10:00', label: 'Время' },
+        {
+          name: 'repeat', type: 'picker', label: 'Повторять', value: repeatValue(trip),
+          options: repeatOptions()
+        },
+        {
+          name: 'repeatTemplate', type: 'picker', label: 'Список для следующих',
+          value: trip.repeat && trip.repeat.templateId ? trip.repeat.templateId : '',
+          options: templateOptions({ value: '', label: 'Копия этого похода' })
+        }
       ],
-      footer: 'Уведомление с названием похода придёт в выбранное время в день похода и, если включено, накануне.',
+      footer: 'Уведомление с названием похода придёт в выбранное время в день похода и, если включено, накануне. ' +
+        'С выбранным днём недели после этого похода сам появится следующий — на ближайший такой день.',
       onSubmit: function (values) {
         var name = values.name.trim();
         if (!name) return false;
@@ -545,7 +682,8 @@
           name: name,
           date: values.date || trip.date,
           reminderTime: isOn ? values.time : null,
-          remindsDayBefore: Boolean(values.dayBefore)
+          remindsDayBefore: Boolean(values.dayBefore),
+          repeat: repeatRule(values.repeat, values.repeatTemplate)
         });
         return true;
       }
@@ -585,16 +723,19 @@
     var categories = D.categoriesSorted();
     var stores = D.storeList();
     return [
-      { name: 'name', type: 'text', value: product ? product.name : '', placeholder: 'Название товара' },
       {
-        name: 'category', type: 'select', label: 'Категория',
+        name: 'name', type: 'text', label: 'Название',
+        value: product ? product.name : '', placeholder: 'Название товара'
+      },
+      {
+        name: 'category', type: 'picker', label: 'Категория',
         options: [{ value: '', label: 'Без категории' }].concat(categories.map(function (category) {
           return { value: category.id, label: category.name };
         })),
         value: product && product.categoryId ? product.categoryId : ''
       },
       {
-        name: 'store', type: 'select', label: 'Магазин по умолчанию',
+        name: 'store', type: 'choices', label: 'Магазин по умолчанию',
         options: [{ value: '', label: 'Не выбран' }].concat(stores.map(function (store) {
           return { value: store.id, label: store.name };
         })),
@@ -1140,26 +1281,12 @@
     'create-product-here': function (element) {
       var tripId = element.dataset.trip;
       var name = element.dataset.name;
-      var categories = D.categoriesSorted();
-      var stores = D.storeList();
+      var fields = productFields(null);
+      fields[0].value = name;
       openForm({
         title: 'Новый товар',
         submitLabel: 'Создать',
-        fields: [
-          { name: 'name', type: 'text', value: name, placeholder: 'Название товара' },
-          {
-            name: 'category', type: 'select', label: 'Категория',
-            options: [{ value: '', label: 'Без категории' }].concat(categories.map(function (category) {
-              return { value: category.id, label: category.name };
-            }))
-          },
-          {
-            name: 'store', type: 'select', label: 'Магазин по умолчанию',
-            options: [{ value: '', label: 'Не выбран' }].concat(stores.map(function (store) {
-              return { value: store.id, label: store.name };
-            }))
-          }
-        ],
+        fields: fields,
         onSubmit: function (values) {
           var productName = values.name.trim();
           if (!productName) return false;
@@ -1737,15 +1864,26 @@
   });
 
   window.addEventListener('hashchange', function () {
-    closeSheet();
+    closeAllSheets();
     UI.local.tripsSearch = '';
     UI.local.catalogSearch = '';
     UI.local.addSearch = '';
     render();
   });
 
+  function createRepeats() {
+    var created = D.repeatDueTrips();
+    if (!created.length) return;
+    render({ keepScroll: true });
+    toast(created.length === 1
+      ? 'Создан поход «' + created[0].name + '» на ' + UI.shortDate(created[0].date)
+      : 'Создано походов: ' + created.length);
+  }
+
   document.addEventListener('visibilitychange', function () {
-    if (!document.hidden) checkReminders();
+    if (document.hidden) return;
+    checkReminders();
+    createRepeats();
   });
 
   // ---------- запуск ----------
@@ -1769,8 +1907,12 @@
   UI.local.notificationsState = notificationStatus();
   render();
   D.takeSnapshot();
+  createRepeats();
   checkReminders();
-  setInterval(checkReminders, 60000);
+  setInterval(function () {
+    checkReminders();
+    createRepeats();
+  }, 60000);
 
-  global.ShoppingApp = { render: render, go: go, toast: toast, confirm: openConfirm };
+  global.ShoppingApp = { render: render, go: go, toast: toast, confirm: openConfirm, repeats: createRepeats };
 })(window);
