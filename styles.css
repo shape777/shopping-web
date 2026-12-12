@@ -709,6 +709,36 @@ a:focus-visible {
   transition: none;
 }
 
+/* Полоска «Убрать» растёт ровно на сдвиг строки; содержимое прижато к строке,
+   поэтому слово не уезжает и не обрезается на полпути. */
+.swipe__remove {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  width: var(--swipe-x, 0px);
+  overflow: hidden;
+  padding: 0 6px 0 14px;
+  color: var(--red);
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  visibility: hidden;
+}
+
+.swipe__remove svg {
+  flex-shrink: 0;
+}
+
+.swipe--dragging .swipe__remove {
+  visibility: visible;
+}
+
 /* Полоска стоит сразу справа от строки и сдвигается вместе с ней: при открытии они
    смыкаются, перекрытия нет. Фона у полоски нет: кнопки магазинов лежат на карточке. */
 .swipe__panel {

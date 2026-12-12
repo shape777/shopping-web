@@ -4,6 +4,7 @@
 
 const http = require('node:http');
 const fs = require('node:fs');
+const crypto = require('node:crypto');
 const path = require('node:path');
 const { Pool } = require('pg');
 
@@ -124,9 +125,16 @@ function serveStatic(request, response) {
   }
   fs.readFile(path.join(ROOT, name), (error, data) => {
     if (error) return send(response, 404, 'text/plain; charset=utf-8', 'Не найдено');
+    // ETag из содержимого: браузер перепроверяет файл и не держит старую версию после обновления.
+    const etag = '"' + crypto.createHash('sha1').update(data).digest('hex') + '"';
+    if (request.headers['if-none-match'] === etag) {
+      response.writeHead(304, { ETag: etag, 'Cache-Control': 'no-cache' });
+      return response.end();
+    }
     response.writeHead(200, {
       'Content-Type': STATIC[name],
       'Content-Length': data.length,
+      ETag: etag,
       'Cache-Control': name.endsWith('.png') ? 'public, max-age=3600' : 'no-cache'
     });
     response.end(request.method === 'HEAD' ? undefined : data);

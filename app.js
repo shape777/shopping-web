@@ -2133,7 +2133,8 @@
   var viewDrag = null;
 
   function swipeRow(element) {
-    return element ? element.closest('.swipe') : null;
+    if (!element || !element.closest) return null;
+    return element.closest('.swipe');
   }
 
   function setSwipeOpen(row, open) {
@@ -2199,23 +2200,26 @@
         swipe = null;
         return;
       }
-      // Вправо по закрытой строке — смена вида: экран начинает меняться сразу.
+      // Вправо по закрытой строке — удаление: строка едет вправо, открывая полоску «Убрать».
       if (dx > 0 && !swipe.row.classList.contains('swipe--open')) {
-        var gesture = { x: swipe.x, y: swipe.y, id: swipe.id, dx: dx, dy: dy, locked: true };
-        swipe.row.dataset.swiped = String(Date.now());
-        swipe = null;
-        screenSwipe = gesture;
-        viewDrag = startViewDrag(gesture);
-        if (viewDrag) moveViewDrag(gesture);
-        return;
+        swipe.locked = true;
+        swipe.removing = true;
+        swipe.row.classList.add('swipe--dragging');
+        var remove = swipe.row.querySelector('.swipe__remove');
+        swipe.width = remove ? Math.min(remove.scrollWidth, swipe.row.offsetWidth - 60) : 0;
+      } else {
+        swipe.locked = true;
+        swipe.row.classList.add('swipe--dragging');
+        var panel = swipe.row.querySelector('.swipe__panel');
+        swipe.width = panel ? Math.min(panel.scrollWidth, swipe.row.offsetWidth - 60) : 0;
+        if (panel) panel.style.setProperty('--swipe-w', swipe.width + 'px');
       }
-      swipe.locked = true;
-      swipe.row.classList.add('swipe--dragging');
-      var panel = swipe.row.querySelector('.swipe__panel');
-      swipe.width = panel ? Math.min(panel.scrollWidth, swipe.row.offsetWidth - 60) : 0;
-      if (panel) panel.style.setProperty('--swipe-w', swipe.width + 'px');
     }
     swipe.dx = dx;
+    if (swipe.removing) {
+      swipe.row.style.setProperty('--swipe-x', Math.max(0, Math.min(swipe.width, dx)) + 'px');
+      return;
+    }
     var base = swipe.row.classList.contains('swipe--open') ? -swipe.width : 0;
     var offset = Math.max(-swipe.width, Math.min(0, base + dx));
     swipe.row.style.setProperty('--swipe-x', offset + 'px');
@@ -2225,17 +2229,29 @@
     if (!swipe || event.pointerId !== swipe.id) return;
     var row = swipe.row;
     var opening = row.classList.contains('swipe--open');
-    var dx = swipe.dx || 0;
+    // Отпускание считаем по точке, где палец действительно отпустили.
+    var dx = Number.isFinite(event.clientX) ? event.clientX - swipe.x : (swipe.dx || 0);
     var locked = swipe.locked;
+    var removing = swipe.removing;
     swipe = null;
     row.classList.remove('swipe--dragging');
     if (!locked) return;
+    // Щелчок, который закончил свайп, не должен отметить товар купленным.
+    row.dataset.swiped = String(Date.now());
+    if (removing) {
+      row.style.setProperty('--swipe-x', '0px');
+      if (dx > 60) {
+        // Товар убирается из похода, как в «Добавить товары».
+        D.removeProductFromTrip(row.dataset.trip, row.dataset.product);
+        render({ keepScroll: true });
+        toast('Товар убран из похода');
+      }
+      return;
+    }
     // Тянули влево достаточно — открываем; вправо достаточно — закрываем.
     if (!opening && dx < -40) setSwipeOpen(row, true);
     else if (opening && dx > 40) setSwipeOpen(row, false);
     else setSwipeOpen(row, opening);
-    // Щелчок, который закончил свайп, не должен отметить товар купленным.
-    row.dataset.swiped = String(Date.now());
   }
 
   function endScreenSwipe(event) {

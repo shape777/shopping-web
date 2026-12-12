@@ -376,7 +376,9 @@
     var quantity = D.quantityText(item);
     var movedTo = item.storeId ? D.storeById(item.storeId) : null;
     var current = D.effectiveStoreId(item);
-    var out = '<div class="swipe' + (separated ? ' swipe--separated' : '') + '">' +
+    var out = '<div class="swipe' + (separated ? ' swipe--separated' : '') + '" data-trip="' + esc(trip.id) +
+      '" data-product="' + esc(item.productId) + '">' +
+      (readOnly ? '' : '<div class="swipe__remove" aria-hidden="true">' + icon('trash', 20) + '<span>Убрать</span></div>') +
       '<div class="row item-row' + (item.isBought ? ' row--bought' : '') + '">' +
       '<button class="item-toggle" data-action="toggle-item" data-trip="' + esc(trip.id) + '" data-id="' +
       esc(item.id) + '" aria-pressed="' + (item.isBought ? 'true' : 'false') + '"' +
