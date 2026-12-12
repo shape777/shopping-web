@@ -99,10 +99,16 @@
       : '';
     var title = esc(options.title);
     var subtitle = options.subtitle ? '<span class="topbar__sub">' + esc(options.subtitle) + '</span>' : '';
+    // Подсказка висит под шапкой: выезжает, пока тянешь список вниз.
+    var pull = options.pull
+      ? '<div class="pull-hint" aria-hidden="true"><span class="pull-hint__pill">' + icon('plus', 18) +
+        '<span>Добавить товары</span></span></div>'
+      : '';
     return '<header class="topbar">' +
       '<div class="topbar__side">' + left + '</div>' +
       '<h1 class="topbar__title">' + title + subtitle + '</h1>' +
       '<div class="topbar__side topbar__side--right">' + (options.actions || '') + '</div>' +
+      pull +
       '</header>';
   }
 
@@ -271,7 +277,7 @@
     }
 
     return '<div class="screen">' +
-      topbar({ back: true, title: trip.name, subtitle: longDate(trip.date), actions: actions }) +
+      topbar({ back: true, title: trip.name, subtitle: longDate(trip.date), actions: actions, pull: !readOnly }) +
       (trip.items.length ? viewSwitch(view) : '') +
       '<div class="content"><div class="trip-view">' +
       '<div class="trip-view__layer trip-view__layer--current">' + body + '</div>' +

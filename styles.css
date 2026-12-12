@@ -129,6 +129,8 @@ html,
 body {
   margin: 0;
   padding: 0;
+  /* Длинный свайп вниз в походе — наш жест: Safari не должен обновлять страницу. */
+  overscroll-behavior-y: contain;
 }
 
 body {
@@ -214,6 +216,14 @@ a:focus-visible {
   animation: screen-in 0.18s ease;
 }
 
+/* Пока тянешь список вниз, он отъезжает вместе с пальцем, а подсказка «Добавить
+   товары» встаёт в освободившийся просвет под шапкой. */
+.screen--pulling .view-switch,
+.screen--pulling .content {
+  transform: translateY(var(--pull-y, 0px));
+  transition: transform 0.1s ease;
+}
+
 @keyframes screen-in {
   from {
     opacity: 0.4;
@@ -271,6 +281,53 @@ a:focus-visible {
 
 .topbar__side--right {
   justify-content: flex-end;
+}
+
+/* Подсказка «Добавить товары» висит под шапкой и выезжает, пока тянешь список
+   вниз: --pull от 0 до 1 задаёт ход, готовность — медная плашка. */
+.pull-hint {
+  --pull: 0;
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: 100%;
+  margin-top: 6px;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  opacity: var(--pull);
+  transform: translateY(calc((var(--pull) - 1) * 14px));
+  transition: opacity 0.12s ease, transform 0.12s ease;
+}
+
+.pull-hint__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 16px;
+  border-radius: var(--r-pill);
+  background: var(--panel-strong);
+  border: 1px solid var(--panel-border);
+  backdrop-filter: var(--panel-blur);
+  -webkit-backdrop-filter: var(--panel-blur);
+  box-shadow: var(--surface-shadow-sm);
+  color: var(--copper-ink);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  transform: scale(calc(0.92 + var(--pull) * 0.08));
+  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.pull-hint__pill svg {
+  flex-shrink: 0;
+}
+
+.pull-hint--ready .pull-hint__pill {
+  background: linear-gradient(135deg, var(--copper), var(--copper-deep));
+  color: #ffffff;
+  box-shadow: var(--glow-copper);
 }
 
 .large-title {
@@ -952,7 +1009,7 @@ button.metric:active {
   overflow: hidden;
 }
 
-/* Вкладки и панель «Добавить товар» лежат друг на друге: вниз — вторая, вверх — вкладки. */
+/* Вкладки и панель «Добавить товар» лежат друг на друге: вправо — вторая, влево — вкладки. */
 .tabbar__inner {
   display: flex;
   gap: 4px;
@@ -962,7 +1019,7 @@ button.metric:active {
 }
 
 .tabbar--actions .tabbar__inner {
-  transform: translateY(-100%);
+  transform: translateX(100%);
 }
 
 .tabbar__actions {
@@ -972,11 +1029,11 @@ button.metric:active {
   gap: 4px;
   min-width: 0;
   transition: transform 0.22s cubic-bezier(0.32, 0.72, 0, 1);
-  transform: translateY(100%);
+  transform: translateX(-100%);
 }
 
 .tabbar--actions .tabbar__actions {
-  transform: translateY(0);
+  transform: translateX(0);
 }
 
 .tabbar__action {

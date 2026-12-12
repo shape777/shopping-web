@@ -183,6 +183,8 @@
 
     var previousScroll = window.scrollY;
     app.innerHTML = html + tabbar(activeTab(route));
+    // Открытая панель «Добавить товар» остаётся открытой и после перерисовки.
+    if (barActionsOpen) setTabbarActions(true);
     window.scrollTo(0, settings.keepScroll ? previousScroll : 0);
 
     if (settings.focus) {
@@ -1971,10 +1973,14 @@
     createRepeats();
   });
 
-  // ---------- нижняя панель: свайп вниз открывает «Добавить товар» ----------
+  // ---------- нижняя панель: свайп вправо открывает «Добавить товар» ----------
+
+  /** Открыта ли панель с кнопкой добавления: состояние переживает перерисовку. */
+  var barActionsOpen = false;
 
   /** Показывает вместо вкладок панель с кнопкой добавления товара (или возвращает вкладки). */
   function setTabbarActions(open) {
+    barActionsOpen = Boolean(open);
     var bar = document.querySelector('.tabbar');
     if (!bar) return;
     var inner = bar.querySelector('.tabbar__inner');
@@ -2001,17 +2007,17 @@
     if (event.button > 0 || !mobileBar()) return;
     var bar = event.target.closest ? event.target.closest('.tabbar') : null;
     if (!bar) return;
-    barSwipe = { x: event.clientX, y: event.clientY, id: event.pointerId, dy: 0, locked: false, bar: bar };
+    barSwipe = { x: event.clientX, y: event.clientY, id: event.pointerId, dx: 0, locked: false, bar: bar };
   });
 
   document.addEventListener('pointermove', function (event) {
     if (!barSwipe || event.pointerId !== barSwipe.id) return;
-    var dy = event.clientY - barSwipe.y;
     var dx = event.clientX - barSwipe.x;
-    barSwipe.dy = dy;
+    var dy = event.clientY - barSwipe.y;
+    barSwipe.dx = dx;
     if (barSwipe.locked || (Math.abs(dy) < 10 && Math.abs(dx) < 10)) return;
-    // Горизонтальный жест по панели — не наш: пусть им занимается свайп экрана.
-    if (Math.abs(dx) > Math.abs(dy)) {
+    // Вертикальный жест по панели — не наш: остаётся прокрутке и подсказке похода.
+    if (Math.abs(dy) > Math.abs(dx)) {
       barSwipe = null;
       return;
     }
@@ -2023,9 +2029,9 @@
     var gesture = barSwipe;
     barSwipe = null;
     if (!gesture.locked) return;
-    // Вниз — панель «Добавить товар», вверх — снова разделы.
-    if (gesture.dy > 24) setTabbarActions(true);
-    else if (gesture.dy < -24) setTabbarActions(false);
+    // Вправо — панель «Добавить товар», влево — снова разделы.
+    if (gesture.dx > 24) setTabbarActions(true);
+    else if (gesture.dx < -24) setTabbarActions(false);
     // Щелчок, который закончил свайп, не должен переключать раздел.
     gesture.bar.dataset.swiped = String(Date.now());
   }
@@ -2125,8 +2131,99 @@
     return route[0] === 'trip' && !route[2];
   }
 
-  // Свайп влево открывает полоску магазинов под строкой, вправо закрывает её.
-  // Свайп вправо по строке или в любую сторону по свободному месту меняет вид.
+  // ---------- длинный свайп вниз в походе: сразу «Добавить товары» ----------
+
+  /** Сколько нужно протянуть вниз, чтобы открылась страница «Добавить товары». */
+  var PULL_ADD = 120;
+  var pull = null;
+
+  function pullHint() {
+    return document.querySelector('.pull-hint');
+  }
+
+  /** Подсказка едет за пальцем: --pull от 0 до 1, с PULL_ADD становится медной. */
+  function showPull(dy) {
+    var hint = pull.hint;
+    if (!hint) return;
+    var ratio = Math.min(1, Math.max(0, dy / PULL_ADD));
+    hint.style.setProperty('--pull', String(ratio));
+    hint.classList.toggle('pull-hint--ready', dy >= PULL_ADD);
+    // Список отъезжает вместе с пальцем: подсказка встаёт в освободившийся просвет.
+    if (pull.screen) {
+      pull.screen.classList.add('screen--pulling');
+      pull.screen.style.setProperty('--pull-y', Math.round(Math.min(48, dy * 0.4)) + 'px');
+    }
+  }
+
+  function resetPull() {
+    var hint = pullHint();
+    if (hint) {
+      hint.style.setProperty('--pull', '0');
+      hint.classList.remove('pull-hint--ready');
+    }
+    var screen = document.querySelector('.screen--pulling');
+    if (!screen) return;
+    screen.style.setProperty('--pull-y', '0px');
+    global.setTimeout(function () {
+      screen.classList.remove('screen--pulling');
+    }, 180);
+  }
+
+  /** Тянем только список товаров в самом начале, без открытых окон и у неархивного похода. */
+  function pullAllowed() {
+    if (!onTripScreen() || global.scrollY > 0) return false;
+    if (document.querySelector('dialog[open]')) return false;
+    var trip = D.tripById(parts()[1]);
+    return Boolean(trip) && !trip.isArchived;
+  }
+
+  document.addEventListener('pointerdown', function (event) {
+    pull = null;
+    if (event.button > 0 || !pullAllowed()) return;
+    if (event.target.closest && event.target.closest('.tabbar')) return;
+    pull = { x: event.clientX, y: event.clientY, dy: 0, id: event.pointerId, locked: false };
+  });
+
+  document.addEventListener('pointermove', function (event) {
+    if (!pull || event.pointerId !== pull.id) return;
+    var dx = event.clientX - pull.x;
+    var dy = event.clientY - pull.y;
+    if (!pull.locked) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      // Вбок и вверх — не наш жест: свайп строки, смена вида и прокрутка важнее.
+      if (dy <= 0 || Math.abs(dx) > Math.abs(dy) || global.scrollY > 0) {
+        pull = null;
+        return;
+      }
+      pull.locked = true;
+      pull.hint = pullHint();
+      pull.screen = document.querySelector('.screen');
+    }
+    pull.dy = dy;
+    showPull(dy);
+  });
+
+  // Пока жест захвачен, страница не уезжает и не обновляется вместе с ним.
+  document.addEventListener('touchmove', function (event) {
+    if (pull && pull.locked && event.cancelable) event.preventDefault();
+  }, { passive: false });
+
+  function endPull() {
+    var gesture = pull;
+    pull = null;
+    if (!gesture || !gesture.locked) return;
+    resetPull();
+    if (gesture.dy < PULL_ADD) return;
+    var trip = D.tripById(parts()[1]);
+    if (!trip) return;
+    go('#/trip/' + trip.id + '/add');
+  }
+
+  document.addEventListener('pointerup', endPull);
+  document.addEventListener('pointercancel', endPull);
+
+  // Свайп влево по строке открывает полоску магазинов, вправо убирает товар из похода.
+  // Свайп по свободному месту экрана меняет вид, вниз от начала списка — «Добавить товары».
   // Вертикальная прокрутка и короткое нажатие жест не перехватывают.
   var swipe = null;
   var screenSwipe = null;
